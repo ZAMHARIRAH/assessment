@@ -1,0 +1,18 @@
+<?php
+
+use App\Http\Controllers\AssessmentController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', fn () => redirect()->route('assessment.dashboard'));
+
+Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
+    Route::get('/', [AssessmentController::class, 'dashboard'])->name('dashboard');
+    Route::get('/create', [AssessmentController::class, 'create'])->name('create');
+    Route::post('/store', [AssessmentController::class, 'store'])->name('store');
+    Route::get('/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
+    Route::put('/{student}', [AssessmentController::class, 'updateStudent'])->name('update-student');
+    Route::post('/{student}/semester', [AssessmentController::class, 'saveSemester'])->name('save-semester');
+    Route::post('/{student}/edit-semester', [AssessmentController::class, 'editSemester'])->name('edit-semester');
+    Route::post('/{student}/submit-semester', [AssessmentController::class, 'submitSemester'])->name('submit-semester');
+    Route::post('/{student}/report-fields', [AssessmentController::class, 'saveReportFields'])->name('save-report-fields');
+});
