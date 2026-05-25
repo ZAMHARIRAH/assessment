@@ -1,10 +1,15 @@
 @extends('layouts.app')
 
 @section('content')
+@php
+    $id = Auth::user()->id;
+    $profile = App\Models\User::find($id);
+@endphp
     <section class="page-header">
         <div>
             <p class="eyebrow">Teacher Workspace</p>
             <h1>Student Assessment Dashboard</h1>
+            <h2>Welcome back, {{ $profile->name }}</h2>
             <p class="header-copy"> </p>
         </div>
         <a class="btn primary" href="{{ route('assessment.create') }}">+ Add Student</a>

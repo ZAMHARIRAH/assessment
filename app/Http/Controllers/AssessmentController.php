@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\Auth;
 use App\Models\AssessmentResponse;
 use App\Models\AssessmentSemester;
 use App\Models\AssessmentStudent;
@@ -16,13 +17,15 @@ class AssessmentController extends Controller
 
     public function dashboard(Request $request): View
     {
+        $user = $request->user();
+
         $filters = [
             'student_name' => trim((string) $request->query('student_name', '')),
             'location' => trim((string) $request->query('location', '')),
             'class_name' => trim((string) $request->query('class_name', '')),
         ];
 
-        $baseQuery = AssessmentStudent::where('teacher_id', self::TEACHER_ID);
+        $baseQuery = AssessmentStudent::where('teacher_id', $user->id);
 
         $locations = (clone $baseQuery)
             ->whereNotNull('location')
@@ -39,7 +42,7 @@ class AssessmentController extends Controller
             ->pluck('class_name');
 
         $students = AssessmentStudent::with(['responses', 'semesters'])
-            ->where('teacher_id', self::TEACHER_ID)
+            ->where('teacher_id', $user->id)
             ->when($filters['student_name'] !== '', fn ($query) => $query->where('student_name', 'like', '%'.$filters['student_name'].'%'))
             ->when($filters['location'] !== '', fn ($query) => $query->where('location', $filters['location']))
             ->when($filters['class_name'] !== '', fn ($query) => $query->where('class_name', $filters['class_name']))
@@ -55,13 +58,21 @@ class AssessmentController extends Controller
             'filters' => $filters,
             'locations' => $locations,
             'classes' => $classes,
+            'user' => $user,
         ]);
     }
 
     public function create(): View
     {
+        $user = auth()->user();
+
+        abort_if(!$user, 403, 'Unauthenticated user.');
+
         return view('assessment.form', [
-            'student' => new AssessmentStudent(['teacher_id' => self::TEACHER_ID]),
+            'student' => new AssessmentStudent([
+                'teacher_id' => $user->id,
+                'teacher_dblink_id' => $user->dblink_id,
+                ]),
             'modules' => $this->assessmentModules(),
             'responses' => collect(),
             'semesters' => collect(),
@@ -73,9 +84,13 @@ class AssessmentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $user = $request->user();
         $validated = $request->validate($this->studentValidationRules());
 
-        $student = AssessmentStudent::create($validated + ['teacher_id' => self::TEACHER_ID]);
+        $student = AssessmentStudent::create($validated + [
+            'teacher_id' => $user->id,
+            'teacher_dblink_id' => $user->dblink_id,
+            ]);
         $this->ensureStudentSemesters($student);
 
         return redirect()->route('assessment.edit', $student);
@@ -253,7 +268,7 @@ class AssessmentController extends Controller
 
     private function ensureTeacherStudent(AssessmentStudent $student): void
     {
-        abort_if($student->teacher_id !== self::TEACHER_ID, 403);
+        abort_if($student->teacher_id !== (int) auth()->id(), 403);
     }
 
     private function ensureStudentSemesters(AssessmentStudent $student): void

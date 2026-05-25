@@ -1,11 +1,13 @@
 <?php
 
-use App\Http\Controllers\AssessmentController;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\SsoLoginController;
+use App\Http\Controllers\AssessmentController;
 
 Route::get('/', fn () => redirect()->route('assessment.dashboard'));
 
-Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
+Route::prefix('teacher/assessment')->middleware('auth')->name('assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'dashboard'])->name('dashboard');
     Route::get('/create', [AssessmentController::class, 'create'])->name('create');
     Route::post('/store', [AssessmentController::class, 'store'])->name('store');
@@ -16,3 +18,6 @@ Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
     Route::post('/{student}/submit-semester', [AssessmentController::class, 'submitSemester'])->name('submit-semester');
     Route::post('/{student}/report-fields', [AssessmentController::class, 'saveReportFields'])->name('save-report-fields');
 });
+
+Route::get('/login', [SsoLoginController::class, 'login'])->name('login');
+Route::get('/sso-login', [SsoLoginController::class, 'loginFromSystem1'])->name('sso.login');
