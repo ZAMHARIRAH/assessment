@@ -1,10 +1,22 @@
 @extends('layouts.app')
 
 @section('content')
+    @php
+        $routePrefix = $routePrefix ?? 'assessment';
+        $backDashboardUrl = $backDashboardUrl ?? route('assessment.dashboard');
+        $isSuperAdmin = $isSuperAdmin ?? false;
+        $isPrincipal = $isPrincipal ?? false;
+        $isTeacher = $isTeacher ?? !($isSuperAdmin || $isPrincipal);
+        $roleLabel = $roleLabel ?? ($isSuperAdmin ? 'Super Admin' : ($isPrincipal ? 'Principal' : 'Teacher'));
+        $canEditScores = $canEditScores ?? $isTeacher;
+        $teacherClass = $teacherClass ?? null;
+        $teacherSchool = $teacherSchool ?? null;
+    @endphp
+
     <section class="assessment-brand-header">
         <img src="{{ asset('images/PCP Assessment Header.jpeg') }}?v={{ file_exists(public_path('images/PCP Assessment Header.jpeg')) ? filemtime(public_path('images/PCP Assessment Header.jpeg')) : time() }}" alt="Creative Play Curriculum Yearly Assessment">
         <div class="assessment-brand-actions">
-            <a class="btn ghost" href="{{ route('assessment.dashboard') }}">Back Dashboard</a>
+            <a class="btn ghost" href="{{ $backDashboardUrl }}">Back {{ $roleLabel }}</a>
         </div>
     </section>
 
@@ -20,7 +32,8 @@
                     </label>
                     <label>
                         <span>School</span>
-                        <input type="text" name="location" value="{{ old('location', $student->location) }}" placeholder="Example: Kidzori Main Branch">
+                        <input type="text" name="location" value="{{ old('location', $teacherSchool ?: $student->location) }}" readonly>
+                        <small class="muted">Dummy teacher is locked to this assigned school.</small>
                     </label>
                     <label>
                         <span>Date Create Student</span>
@@ -28,7 +41,8 @@
                     </label>
                     <label>
                         <span>Class</span>
-                        <input type="text" name="class_name" value="{{ old('class_name', $student->class_name) }}" placeholder="Example: KG2 Amanah">
+                        <input type="text" name="class_name" value="{{ old('class_name', $teacherClass ?: $student->class_name) }}" readonly>
+                        <small class="muted">Dummy teacher is locked to this class.</small>
                     </label>
                 </div>
                 <div class="form-actions print-hide">
@@ -76,17 +90,21 @@
                         <div class="sem-card-head">
                             <strong>Sem {{ $sem }}</strong>
                             <div class="sem-card-buttons">
-                                <button type="button" class="btn small ghost edit-sem-btn" data-edit-sem="{{ $sem }}">Edit</button>
+                                @if ($canEditScores)
+                                    <button type="button" class="btn small ghost edit-sem-btn" data-edit-sem="{{ $sem }}">Edit</button>
+                                @endif
                                 <button type="button" class="btn small primary print-sem-btn" data-print-sem="{{ $sem }}">{{ $sem === 3 ? 'Print Sem 1' : ($sem === 4 ? 'Print Sem 2' : 'Print Sem '.$sem) }}</button>
                             </div>
                         </div>
                         <div class="date-row">
-                            <label>From <input type="date" data-sem-start="{{ $sem }}" value="{{ optional($semData?->start_date)->format('Y-m-d') }}"></label>
-                            <label>Until <input type="date" data-sem-end="{{ $sem }}" value="{{ optional($semData?->end_date)->format('Y-m-d') }}"></label>
+                            <label>From <input type="date" data-sem-start="{{ $sem }}" value="{{ optional($semData?->start_date)->format('Y-m-d') }}" @disabled(! $canEditScores)></label>
+                            <label>Until <input type="date" data-sem-end="{{ $sem }}" value="{{ optional($semData?->end_date)->format('Y-m-d') }}" @disabled(! $canEditScores)></label>
                         </div>
-                        <div class="sem-actions">
-                            <button type="button" class="btn small ghost save-sem" data-save-sem="{{ $sem }}">Save Duration</button>
-                        </div>
+                        @if ($canEditScores)
+                            <div class="sem-actions">
+                                <button type="button" class="btn small ghost save-sem" data-save-sem="{{ $sem }}">Save Duration</button>
+                            </div>
+                        @endif
                         <span class="lock-badge" data-lock-badge="{{ $sem }}">Checking...</span>
                     </div>
                 @endfor
@@ -159,14 +177,14 @@
                                         <td class="assessment-text sem-assessment-text {{ $isAssessable ? '' : 'not-assessed-text' }}" data-sem-col="{{ $sem }}">{{ $assessmentText }}</td>
                                         <td class="answer-cell {{ $isAssessable ? '' : 'not-assessed-cell' }}" data-sem-col="{{ $sem }}">
                                             @if ($isAssessable)
-                                                <button type="button" class="check-box {{ $current === 'yes' ? 'selected' : '' }}" data-answer="yes" data-sem="{{ $sem }}" data-module="{{ $moduleKey }}" data-item="{{ $itemKey }}">{{ $current === 'yes' ? '✓' : '' }}</button>
+                                                <button type="button" class="check-box {{ $current === 'yes' ? 'selected' : '' }}" data-answer="yes" data-sem="{{ $sem }}" data-module="{{ $moduleKey }}" data-item="{{ $itemKey }}" @disabled(! $canEditScores)>{{ $current === 'yes' ? '✓' : '' }}</button>
                                             @else
                                                 <span class="not-assessed-mark">—</span>
                                             @endif
                                         </td>
                                         <td class="answer-cell {{ $isAssessable ? '' : 'not-assessed-cell' }}" data-sem-col="{{ $sem }}">
                                             @if ($isAssessable)
-                                                <button type="button" class="check-box {{ $current === 'no' ? 'selected no' : '' }}" data-answer="no" data-sem="{{ $sem }}" data-module="{{ $moduleKey }}" data-item="{{ $itemKey }}">{{ $current === 'no' ? '✓' : '' }}</button>
+                                                <button type="button" class="check-box {{ $current === 'no' ? 'selected no' : '' }}" data-answer="no" data-sem="{{ $sem }}" data-module="{{ $moduleKey }}" data-item="{{ $itemKey }}" @disabled(! $canEditScores)>{{ $current === 'no' ? '✓' : '' }}</button>
                                             @else
                                                 <span class="not-assessed-mark">—</span>
                                             @endif
@@ -175,7 +193,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                        @if ($loop->last)
+                        @if ($loop->last && $canEditScores)
                             <tfoot class="print-hide">
                                 <tr class="submit-assessment-row">
                                     <td colspan="12" class="submit-assessment-cell">
@@ -343,25 +361,27 @@
                         <h3>Teacher's Comment</h3>
                         <label class="comment-row">
                             <span>{{ $commentBlock['label'] }}:</span>
-                            <textarea rows="2" class="remark-field" data-teacher-comment="{{ $commentBlock['sem'] }}" data-report-comment="teacher_comment_{{ $commentBlock['sem'] }}" placeholder="Teacher's comment">{{ $semData?->teacher_comment }}</textarea>
+                            <textarea rows="2" class="remark-field" data-teacher-comment="{{ $commentBlock['sem'] }}" data-report-comment="teacher_comment_{{ $commentBlock['sem'] }}" placeholder="Teacher's comment" @readonly(! $canEditScores)>{{ $semData?->teacher_comment }}</textarea>
                             <div class="print-only remark-print-value" data-print-comment="teacher_comment_{{ $commentBlock['sem'] }}">{{ $semData?->teacher_comment }}</div>
                         </label>
 
                         <div class="parent-signature-space">Parents,</div>
                         <label class="signature-line">
                             <span>Name:</span>
-                            <input type="text" data-report-field="{{ $commentBlock['parentName'] }}" value="{{ $student->{$commentBlock['parentName']} }}">
+                            <input type="text" data-report-field="{{ $commentBlock['parentName'] }}" value="{{ $student->{$commentBlock['parentName']} }}" @readonly(! $canEditScores)>
                         </label>
                         <label class="signature-line">
                             <span>Date:</span>
-                            <input type="text" inputmode="numeric" placeholder="DD/MM/YYYY" data-report-date-field="{{ $commentBlock['parentDate'] }}" data-report-field="{{ $commentBlock['parentDate'] }}" value="{{ optional($student->{$commentBlock['parentDate']})->format('d/m/Y') }}">
+                            <input type="text" inputmode="numeric" placeholder="DD/MM/YYYY" data-report-date-field="{{ $commentBlock['parentDate'] }}" data-report-field="{{ $commentBlock['parentDate'] }}" value="{{ optional($student->{$commentBlock['parentDate']})->format('d/m/Y') }}" @readonly(! $canEditScores)>
                         </label>
                     </div>
                 @endforeach
             </div>
-            <div class="form-actions print-hide">
-                <button type="button" class="btn ghost" id="saveReportFieldsBtn">Save Report Fields</button>
-            </div>
+            @if ($canEditScores)
+                <div class="form-actions print-hide">
+                    <button type="button" class="btn ghost" id="saveReportFieldsBtn">Save Report Fields</button>
+                </div>
+            @endif
         </section>
     @endif
 
@@ -374,12 +394,13 @@
 @if ($mode === 'edit')
 <script>
     window.assessmentConfig = {
-        saveSemesterUrl: @json(route('assessment.save-semester', $student)),
-        editSemesterUrl: @json(route('assessment.edit-semester', $student)),
-        submitSemesterUrl: @json(route('assessment.submit-semester', $student)),
-        saveReportFieldsUrl: @json(route('assessment.save-report-fields', $student)),
+        saveSemesterUrl: @json($canEditScores ? route($routePrefix.'.save-semester', $student) : null),
+        editSemesterUrl: @json($canEditScores ? route($routePrefix.'.edit-semester', $student) : null),
+        submitSemesterUrl: @json($canEditScores ? route($routePrefix.'.submit-semester', $student) : null),
+        saveReportFieldsUrl: @json($canEditScores ? route($routePrefix.'.save-report-fields', $student) : null),
         csrf: @json(csrf_token()),
-        initialLockState: @json($lockState)
+        initialLockState: @json($lockState),
+        canEditScores: @json($canEditScores)
     };
 </script>
 <script src="{{ asset('js/assessment.js') }}"></script>
