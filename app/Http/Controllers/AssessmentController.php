@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\Auth;
 use App\Models\AssessmentResponse;
 use App\Models\AssessmentSemester;
 use App\Models\AssessmentStudent;
@@ -19,6 +20,7 @@ class AssessmentController extends Controller
 
     public function dashboard(Request $request): View
     {
+        $user = $request->user();
         return $this->renderStudentList($request, 'teacher');
     }
 
@@ -87,6 +89,7 @@ class AssessmentController extends Controller
             'class_name' => $isTeacher ? $teacherClass : trim((string) $request->query('class_name', '')),
         ];
 
+        $baseQuery = AssessmentStudent::where('teacher_id', $user->id);
         $baseQuery = $this->studentsForRoleQuery($role);
 
         $locations = (clone $baseQuery)
@@ -108,6 +111,10 @@ class AssessmentController extends Controller
             ->orderBy('class_name')
             ->pluck('class_name');
 
+        $students = AssessmentStudent::with(['responses', 'semesters'])
+            ->where('teacher_id', $user->id)
+            ->when($filters['student_name'] !== '', fn ($query) => $query->where('student_name', 'like', '%'.$filters['student_name'].'%'))
+            ->when($filters['location'] !== '', fn ($query) => $query->where('location', $filters['location']))
         $studentsQuery = $this->studentsForRoleQuery($role)
             ->with(['responses', 'semesters'])
             ->when($filters['student_name'] !== '', fn ($query) => $query->where('student_name', 'like', '%'.$filters['student_name'].'%'));
@@ -132,6 +139,7 @@ class AssessmentController extends Controller
             'filters' => $filters,
             'locations' => $locations,
             'classes' => $classes,
+            'user' => $user,
             'role' => $role,
             'roleLabel' => $isSuperAdmin ? 'Super Admin' : ($isPrincipal ? 'Principal' : 'Teacher'),
             'isSuperAdmin' => $isSuperAdmin,
@@ -152,8 +160,15 @@ class AssessmentController extends Controller
 
     public function create(): View
     {
+        $user = auth()->user();
+
+        abort_if(!$user, 403, 'Unauthenticated user.');
+
         return view('assessment.form', [
             'student' => new AssessmentStudent([
+                'teacher_id' => $user->id,
+                'teacher_dblink_id' => $user->dblink_id,
+                ]),
                 'teacher_id' => $this->teacherOwnerId(),
                 'location' => $this->teacherAssignedSchool(),
                 'class_name' => $this->teacherAssignedClass(),
@@ -178,8 +193,13 @@ class AssessmentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $user = $request->user();
         $validated = $request->validate($this->studentValidationRules());
 
+        $student = AssessmentStudent::create($validated + [
+            'teacher_id' => $user->id,
+            'teacher_dblink_id' => $user->dblink_id,
+            ]);
         $validated['location'] = $this->teacherAssignedSchool();
         $validated['class_name'] = $this->teacherAssignedClass();
         $student = AssessmentStudent::create($validated + ['teacher_id' => $this->teacherOwnerId()]);
@@ -525,6 +545,7 @@ class AssessmentController extends Controller
 
     private function applySchoolScope($query, string $schoolName)
     {
+        abort_if($student->teacher_id !== (int) auth()->id(), 403);
         return $this->applySchoolCollectionScope($query, collect([$schoolName]));
     }
 

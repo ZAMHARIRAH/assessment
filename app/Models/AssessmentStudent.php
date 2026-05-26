@@ -11,6 +11,7 @@ class AssessmentStudent extends Model
 
     protected $fillable = [
         'teacher_id',
+        'teacher_dblink_id',
         'student_name',
         'location',
         'date_create_student',
