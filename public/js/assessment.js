@@ -12,6 +12,8 @@
     };
 
     const postJson = async (url, payload) => {
+        if (!url) throw new Error('This role has view and print access only.');
+
         const response = await fetch(url, {
             method: 'POST',
             headers: {
@@ -27,6 +29,7 @@
         return data;
     };
 
+    const canEditScores = cfg.canEditScores !== false;
     let lockState = cfg.initialLockState || {};
 
     const stateFor = (sem) => lockState?.[String(sem)] || lockState?.[sem] || {};
@@ -35,7 +38,7 @@
         const state = stateFor(sem);
         return Boolean(state.duration_saved || (state.start_date && state.end_date));
     };
-    const canAnswerSem = (sem) => isEditable(sem) && hasSavedDuration(sem);
+    const canAnswerSem = (sem) => canEditScores && isEditable(sem) && hasSavedDuration(sem);
 
     const hydrateLockState = (newState) => {
         if (!newState) return;
@@ -56,7 +59,7 @@
 
     const applyLockState = () => {
         for (let sem = 1; sem <= 4; sem++) {
-            const editable = isEditable(sem);
+            const editable = canEditScores && isEditable(sem);
             const answerReady = canAnswerSem(sem);
             const durationSaved = hasSavedDuration(sem);
             const card = document.querySelector(`[data-sem-card="${sem}"]`);
@@ -69,9 +72,11 @@
 
             card?.classList.toggle('locked', !editable);
             if (badge) {
-                badge.textContent = editable
-                    ? (durationSaved ? 'Duration saved. Assessment enabled.' : 'Fill in and save duration first.')
-                    : 'Saved. Click Edit to change.';
+                badge.textContent = !canEditScores
+                    ? 'View and print only.'
+                    : (editable
+                        ? (durationSaved ? 'Duration saved. Assessment enabled.' : 'Fill in and save duration first.')
+                        : 'Saved. Click Edit to change.');
                 badge.className = 'lock-badge ' + (editable ? (durationSaved ? 'open' : 'pending') : 'locked');
             }
 

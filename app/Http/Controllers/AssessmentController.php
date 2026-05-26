@@ -9,32 +9,102 @@ use App\Models\AssessmentStudent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class AssessmentController extends Controller
 {
-    private const TEACHER_ID = 1;
+    private const DUMMY_TEACHER_CLASS = 'Teacher Class';
+    private const DUMMY_TEACHER_SCHOOL = 'Teacher Assigned School';
 
     public function dashboard(Request $request): View
     {
         $user = $request->user();
+        return $this->renderStudentList($request, 'teacher');
+    }
+
+    public function principalDashboard(Request $request): View
+    {
+        $students = $this->studentsForRoleQuery('principal')->with(['responses', 'semesters'])->latest()->get();
+
+        return view('assessment.super-dashboard', [
+            'role' => 'principal',
+            'roleLabel' => 'Principal',
+            'heading' => 'Principal School Overview',
+            'copy' => ' ',
+            'schoolCards' => $this->buildSchoolCards($students),
+            'totalStudents' => $students->count(),
+            'totalSchools' => $this->buildSchoolCards($students)->count(),
+            'showAllStudentsCard' => false,
+            'allStudentsRoute' => null,
+        ]);
+    }
+
+    public function principalSchool(Request $request, string $schoolKey): View
+    {
+        $schoolName = $this->schoolNameFromKey($schoolKey, 'principal');
+        abort_if($schoolName === null, 404);
+
+        return $this->renderStudentList($request, 'principal', $schoolName, $schoolKey);
+    }
+
+    public function superAdminDashboard(Request $request): View
+    {
+        $students = AssessmentStudent::with(['responses', 'semesters'])->latest()->get();
+        $schoolCards = $this->buildSchoolCards($students);
+
+        return view('assessment.super-dashboard', [
+            'role' => 'super-admin',
+            'roleLabel' => 'Super Admin',
+            'heading' => 'Super Admin',
+            'copy' => ' ',
+            'schoolCards' => $schoolCards,
+            'totalStudents' => $students->count(),
+            'totalSchools' => $schoolCards->count(),
+            'showAllStudentsCard' => false,
+            'allStudentsRoute' => null,
+        ]);
+    }
+
+    public function superAdminSchool(Request $request, string $schoolKey): View
+    {
+        $schoolName = $this->schoolNameFromKey($schoolKey, 'super-admin');
+        abort_if($schoolName === null, 404);
+
+        return $this->renderStudentList($request, 'super-admin', $schoolName, $schoolKey);
+    }
+
+    private function renderStudentList(Request $request, string $role, ?string $selectedSchool = null, ?string $selectedSchoolKey = null): View
+    {
+        $isTeacher = $role === 'teacher';
+        $isPrincipal = $role === 'principal';
+        $isSuperAdmin = $role === 'super-admin';
+        $teacherClass = $this->teacherAssignedClass();
+        $teacherSchool = $this->teacherAssignedSchool();
 
         $filters = [
             'student_name' => trim((string) $request->query('student_name', '')),
-            'location' => trim((string) $request->query('location', '')),
-            'class_name' => trim((string) $request->query('class_name', '')),
+            'location' => $isTeacher ? $teacherSchool : ($selectedSchool ?: trim((string) $request->query('location', ''))),
+            'class_name' => $isTeacher ? $teacherClass : trim((string) $request->query('class_name', '')),
         ];
 
         $baseQuery = AssessmentStudent::where('teacher_id', $user->id);
+        $baseQuery = $this->studentsForRoleQuery($role);
 
         $locations = (clone $baseQuery)
-            ->whereNotNull('location')
-            ->where('location', '!=', '')
-            ->distinct()
-            ->orderBy('location')
-            ->pluck('location');
+            ->get()
+            ->map(fn (AssessmentStudent $student) => $this->schoolLabel($student->location))
+            ->unique()
+            ->sort()
+            ->values();
 
-        $classes = (clone $baseQuery)
+        $classesQuery = clone $baseQuery;
+        if ($selectedSchool !== null) {
+            $classesQuery = $this->applySchoolScope($classesQuery, $selectedSchool);
+        }
+
+        $classes = $classesQuery
             ->whereNotNull('class_name')
             ->where('class_name', '!=', '')
             ->distinct()
@@ -45,6 +115,17 @@ class AssessmentController extends Controller
             ->where('teacher_id', $user->id)
             ->when($filters['student_name'] !== '', fn ($query) => $query->where('student_name', 'like', '%'.$filters['student_name'].'%'))
             ->when($filters['location'] !== '', fn ($query) => $query->where('location', $filters['location']))
+        $studentsQuery = $this->studentsForRoleQuery($role)
+            ->with(['responses', 'semesters'])
+            ->when($filters['student_name'] !== '', fn ($query) => $query->where('student_name', 'like', '%'.$filters['student_name'].'%'));
+
+        if ($selectedSchool !== null) {
+            $studentsQuery = $this->applySchoolScope($studentsQuery, $selectedSchool);
+        } elseif ($filters['location'] !== '') {
+            $studentsQuery = $this->applySchoolScope($studentsQuery, $filters['location']);
+        }
+
+        $students = $studentsQuery
             ->when($filters['class_name'] !== '', fn ($query) => $query->where('class_name', $filters['class_name']))
             ->latest()
             ->get()
@@ -59,6 +140,21 @@ class AssessmentController extends Controller
             'locations' => $locations,
             'classes' => $classes,
             'user' => $user,
+            'role' => $role,
+            'roleLabel' => $isSuperAdmin ? 'Super Admin' : ($isPrincipal ? 'Principal' : 'Teacher'),
+            'isSuperAdmin' => $isSuperAdmin,
+            'isPrincipal' => $isPrincipal,
+            'isTeacher' => $isTeacher,
+            'canCreateStudent' => $isTeacher,
+            'canEditScores' => $this->roleCanModify($role),
+            'selectedSchool' => $selectedSchool,
+            'selectedSchoolKey' => $selectedSchoolKey,
+            'teacherClass' => $teacherClass,
+            'teacherSchool' => $teacherSchool,
+            'dashboardRoute' => $this->studentListRoute($role, $selectedSchoolKey),
+            'resetRoute' => $this->studentListRoute($role, $selectedSchoolKey),
+            'editRouteName' => $this->roleRoutePrefix($role).'.edit',
+            'roleDashboardUrl' => $this->roleDashboardUrl($role),
         ]);
     }
 
@@ -73,12 +169,25 @@ class AssessmentController extends Controller
                 'teacher_id' => $user->id,
                 'teacher_dblink_id' => $user->dblink_id,
                 ]),
+                'teacher_id' => $this->teacherOwnerId(),
+                'location' => $this->teacherAssignedSchool(),
+                'class_name' => $this->teacherAssignedClass(),
+            ]),
             'modules' => $this->assessmentModules(),
             'responses' => collect(),
             'semesters' => collect(),
             'summary' => $this->blankSummary(),
             'lockState' => [],
             'mode' => 'create',
+            'routePrefix' => 'assessment',
+            'backDashboardUrl' => route('assessment.dashboard'),
+            'isSuperAdmin' => false,
+            'isPrincipal' => false,
+            'isTeacher' => true,
+            'canEditScores' => true,
+            'roleLabel' => 'Teacher',
+            'teacherClass' => $this->teacherAssignedClass(),
+            'teacherSchool' => $this->teacherAssignedSchool(),
         ]);
     }
 
@@ -91,6 +200,9 @@ class AssessmentController extends Controller
             'teacher_id' => $user->id,
             'teacher_dblink_id' => $user->dblink_id,
             ]);
+        $validated['location'] = $this->teacherAssignedSchool();
+        $validated['class_name'] = $this->teacherAssignedClass();
+        $student = AssessmentStudent::create($validated + ['teacher_id' => $this->teacherOwnerId()]);
         $this->ensureStudentSemesters($student);
 
         return redirect()->route('assessment.edit', $student);
@@ -98,9 +210,11 @@ class AssessmentController extends Controller
 
     public function edit(AssessmentStudent $student): View
     {
-        $this->ensureTeacherStudent($student);
+        $this->ensureRoleCanAccessStudent($student);
         $this->ensureStudentSemesters($student);
         $student->refresh()->load(['responses', 'semesters']);
+
+        $routePrefix = $this->currentRoleRoutePrefix();
 
         return view('assessment.form', [
             'student' => $student,
@@ -110,20 +224,31 @@ class AssessmentController extends Controller
             'summary' => $this->calculateStudentSummary($student),
             'lockState' => $this->semesterLockState($student),
             'mode' => 'edit',
+            'routePrefix' => $routePrefix,
+            'backDashboardUrl' => $this->roleDashboardUrl($this->currentRole()),
+            'isSuperAdmin' => $this->currentRole() === 'super-admin',
+            'isPrincipal' => $this->currentRole() === 'principal',
+            'isTeacher' => $this->currentRole() === 'teacher',
+            'canEditScores' => $this->currentRoleCanModify(),
+            'roleLabel' => $this->currentRoleLabel(),
+            'teacherClass' => $this->teacherAssignedClass(),
+            'teacherSchool' => $this->teacherAssignedSchool(),
         ]);
     }
 
     public function updateStudent(Request $request, AssessmentStudent $student): RedirectResponse
     {
-        $this->ensureTeacherStudent($student);
+        $this->ensureRoleCanAccessStudent($student);
+        $this->ensureCurrentRoleCanModifyStudent();
         $student->update($request->validate($this->studentValidationRules()));
 
-        return redirect()->route('assessment.edit', $student)->with('success', 'Student details updated.');
+        return redirect()->route($this->currentRoleRoutePrefix().'.edit', $student)->with('success', 'Student details updated.');
     }
 
     public function saveSemester(Request $request, AssessmentStudent $student): JsonResponse
     {
-        $this->ensureTeacherStudent($student);
+        $this->ensureRoleCanAccessStudent($student);
+        $this->ensureCurrentRoleCanModifyStudent();
 
         $validated = $request->validate([
             'sem_number' => ['required', 'integer', 'between:1,4'],
@@ -151,7 +276,8 @@ class AssessmentController extends Controller
 
     public function editSemester(Request $request, AssessmentStudent $student): JsonResponse
     {
-        $this->ensureTeacherStudent($student);
+        $this->ensureRoleCanAccessStudent($student);
+        $this->ensureCurrentRoleCanModifyStudent();
 
         $validated = $request->validate([
             'sem_number' => ['required', 'integer', 'between:1,4'],
@@ -171,7 +297,8 @@ class AssessmentController extends Controller
 
     public function submitSemester(Request $request, AssessmentStudent $student): JsonResponse
     {
-        $this->ensureTeacherStudent($student);
+        $this->ensureRoleCanAccessStudent($student);
+        $this->ensureCurrentRoleCanModifyStudent();
 
         $validated = $request->validate([
             'sem_number' => ['required', 'integer', 'between:1,4'],
@@ -227,7 +354,8 @@ class AssessmentController extends Controller
 
     public function saveReportFields(Request $request, AssessmentStudent $student): JsonResponse
     {
-        $this->ensureTeacherStudent($student);
+        $this->ensureRoleCanAccessStudent($student);
+        $this->ensureCurrentRoleCanModifyStudent();
 
         $validated = $request->validate([
             'parent_name_2y' => ['nullable', 'string', 'max:255'],
@@ -266,9 +394,421 @@ class AssessmentController extends Controller
         ];
     }
 
-    private function ensureTeacherStudent(AssessmentStudent $student): void
+    private function ensureRoleCanAccessStudent(AssessmentStudent $student): void
+    {
+        $role = $this->currentRole();
+
+        if ($role === 'super-admin') {
+            return;
+        }
+
+        if ($role === 'principal') {
+            $principalSchools = $this->principalAssignedSchools();
+
+            abort_if(
+                $principalSchools->isEmpty()
+                || ! $principalSchools->contains($this->schoolLabel($student->location)),
+                403
+            );
+
+            return;
+        }
+
+        $teacherSchools = $this->teacherAssignedSchools();
+        $teacherClasses = $this->teacherAssignedClasses();
+        $teacherIds = $this->teacherOwnerIds();
+
+        abort_if(
+            $teacherSchools->isNotEmpty()
+            && ! $teacherSchools->contains($this->schoolLabel($student->location)),
+            403
+        );
+
+        abort_if(
+            $teacherClasses->isNotEmpty()
+            && ! $teacherClasses->contains(trim((string) $student->class_name)),
+            403
+        );
+
+        if ($this->assessmentStudentHasColumn('teacher_id') && $teacherIds->isNotEmpty()) {
+            abort_if(! $teacherIds->contains((string) $student->teacher_id), 403);
+        }
+    }
+
+    private function ensureCurrentRoleCanModifyStudent(): void
+    {
+        abort_if(! $this->currentRoleCanModify(), 403, 'Only Teacher role can edit assessment scores and report fields.');
+    }
+
+    private function currentRoleCanModify(): bool
+    {
+        return $this->roleCanModify($this->currentRole());
+    }
+
+    private function roleCanModify(string $role): bool
+    {
+        return $role === 'teacher';
+    }
+
+    private function currentRole(): string
+    {
+        if (request()->routeIs('super-admin.assessment.*')) {
+            return 'super-admin';
+        }
+
+        if (request()->routeIs('principal.assessment.*')) {
+            return 'principal';
+        }
+
+        return 'teacher';
+    }
+
+    private function currentRoleRoutePrefix(): string
+    {
+        return $this->roleRoutePrefix($this->currentRole());
+    }
+
+    private function currentRoleLabel(): string
+    {
+        return match ($this->currentRole()) {
+            'super-admin' => 'Super Admin',
+            'principal' => 'Principal',
+            default => 'Teacher',
+        };
+    }
+
+    private function roleRoutePrefix(string $role): string
+    {
+        return match ($role) {
+            'super-admin' => 'super-admin.assessment',
+            'principal' => 'principal.assessment',
+            default => 'assessment',
+        };
+    }
+
+    private function roleDashboardUrl(string $role): string
+    {
+        return match ($role) {
+            'super-admin' => route('super-admin.assessment.dashboard'),
+            'principal' => route('principal.assessment.dashboard'),
+            default => route('assessment.dashboard'),
+        };
+    }
+
+    private function studentListRoute(string $role, ?string $selectedSchoolKey = null): string
+    {
+        if ($role === 'super-admin') {
+            return $selectedSchoolKey
+                ? route('super-admin.assessment.school', $selectedSchoolKey)
+                : route('super-admin.assessment.dashboard');
+        }
+
+        if ($role === 'principal') {
+            return $selectedSchoolKey
+                ? route('principal.assessment.school', $selectedSchoolKey)
+                : route('principal.assessment.dashboard');
+        }
+
+        return route('assessment.dashboard');
+    }
+
+    private function studentsForRoleQuery(string $role)
+    {
+        $query = AssessmentStudent::query();
+
+        if ($role === 'principal') {
+            return $this->applySchoolCollectionScope($query, $this->principalAssignedSchools());
+        }
+
+        if ($role === 'teacher') {
+            $teacherIds = $this->teacherOwnerIds();
+            $teacherClasses = $this->teacherAssignedClasses();
+            $teacherSchools = $this->teacherAssignedSchools();
+
+            if ($this->assessmentStudentHasColumn('teacher_id') && $teacherIds->isNotEmpty()) {
+                $query->whereIn('teacher_id', $teacherIds->all());
+            }
+
+            if ($teacherClasses->isNotEmpty()) {
+                $query->whereIn('class_name', $teacherClasses->all());
+            }
+
+            if ($teacherSchools->isNotEmpty()) {
+                $query = $this->applySchoolCollectionScope($query, $teacherSchools);
+            }
+
+            return $query;
+        }
+
+        return $query;
+    }
+
+    private function applySchoolScope($query, string $schoolName)
     {
         abort_if($student->teacher_id !== (int) auth()->id(), 403);
+        return $this->applySchoolCollectionScope($query, collect([$schoolName]));
+    }
+
+    private function applySchoolCollectionScope($query, $schools)
+    {
+        $schools = collect($schools)
+            ->map(fn ($school) => $this->schoolLabel((string) $school))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($schools->isEmpty()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function ($inner) use ($schools) {
+            $normalSchools = $schools->reject(fn ($school) => $school === 'Unassigned School')->values();
+
+            if ($normalSchools->isNotEmpty()) {
+                $inner->whereIn('location', $normalSchools->all());
+            }
+
+            if ($schools->contains('Unassigned School')) {
+                $method = $normalSchools->isNotEmpty() ? 'orWhere' : 'where';
+                $inner->{$method}(fn ($q) => $q->whereNull('location')->orWhere('location', ''));
+            }
+        });
+    }
+
+    private function principalAssignedSchools(): Collection
+    {
+        $fromUser = $this->valuesFromCurrentUser([
+            'assigned_schools',
+            'assigned_school',
+            'school_names',
+            'schools',
+            'school_name',
+            'school',
+            'location',
+            'locations',
+            'assigned_locations',
+            'kindergarten_name',
+            'kindergartenname',
+            'kindergarten_names',
+            'branch_name',
+            'branch_names',
+            'centre_name',
+            'center_name',
+        ]);
+
+        return $fromUser->isNotEmpty()
+            ? $fromUser
+            : $this->valuesFromCsv((string) env('ASSESSMENT_DUMMY_PRINCIPAL_SCHOOLS', ''));
+    }
+
+    private function teacherAssignedSchools(): Collection
+    {
+        $fromUser = $this->valuesFromCurrentUser([
+            'assigned_schools',
+            'assigned_school',
+            'school_names',
+            'schools',
+            'school_name',
+            'school',
+            'location',
+            'locations',
+            'assigned_locations',
+            'kindergarten_name',
+            'kindergartenname',
+            'branch_name',
+            'centre_name',
+            'center_name',
+        ]);
+
+        if ($fromUser->isNotEmpty()) {
+            return $fromUser;
+        }
+
+        $fromEnv = $this->valuesFromCsv((string) env('ASSESSMENT_DUMMY_TEACHER_SCHOOL', ''));
+
+        return $fromEnv->isNotEmpty()
+            ? $fromEnv
+            : collect([self::DUMMY_TEACHER_SCHOOL]);
+    }
+
+    private function teacherAssignedSchool(): string
+    {
+        return $this->teacherAssignedSchools()->first() ?: self::DUMMY_TEACHER_SCHOOL;
+    }
+
+    private function teacherAssignedClasses(): Collection
+    {
+        $fromUser = $this->valuesFromCurrentUser([
+            'assigned_classes',
+            'assigned_class',
+            'class_names',
+            'classes',
+            'class_name',
+            'class',
+            'room_name',
+            'classroom',
+            'assigned_class_name',
+        ]);
+
+        if ($fromUser->isNotEmpty()) {
+            return $fromUser;
+        }
+
+        $fromEnv = $this->valuesFromCsv((string) env('ASSESSMENT_DUMMY_TEACHER_CLASSES', ''));
+
+        return $fromEnv->isNotEmpty()
+            ? $fromEnv
+            : collect([self::DUMMY_TEACHER_CLASS]);
+    }
+
+    private function teacherAssignedClass(): string
+    {
+        return $this->teacherAssignedClasses()->first() ?: self::DUMMY_TEACHER_CLASS;
+    }
+
+    private function teacherOwnerIds(): Collection
+    {
+        $fromUser = $this->valuesFromCurrentUser([
+            'id',
+            'teacher_id',
+            'user_id',
+            'staff_id',
+            'employee_id',
+        ])->map(fn ($value) => (string) $value);
+
+        if ($fromUser->isNotEmpty()) {
+            return $fromUser;
+        }
+
+        $fallbackId = trim((string) env('ASSESSMENT_DUMMY_TEACHER_ID', '1'));
+
+        return $fallbackId !== '' ? collect([$fallbackId]) : collect();
+    }
+
+    private function teacherOwnerId(): ?string
+    {
+        return $this->teacherOwnerIds()->first();
+    }
+
+    private function valuesFromCurrentUser(array $keys): Collection
+    {
+        $user = $this->currentUser();
+
+        if (! $user) {
+            return collect();
+        }
+
+        return collect($keys)
+            ->flatMap(fn (string $key) => $this->normalisePossibleValues(data_get($user, $key)))
+            ->map(fn ($value) => trim((string) $value))
+            ->filter(fn ($value) => $value !== '')
+            ->unique()
+            ->values();
+    }
+
+    private function normalisePossibleValues($value): Collection
+    {
+        if ($value instanceof Collection) {
+            return $value->flatMap(fn ($item) => $this->normalisePossibleValues($item));
+        }
+
+        if (is_array($value)) {
+            return collect($value)->flatMap(fn ($item) => $this->normalisePossibleValues($item));
+        }
+
+        if (is_object($value)) {
+            return collect([
+                data_get($value, 'name'),
+                data_get($value, 'school_name'),
+                data_get($value, 'class_name'),
+                data_get($value, 'location'),
+                data_get($value, 'kindergarten_name'),
+                data_get($value, 'kindergartenname'),
+                data_get($value, 'branch_name'),
+            ])->filter();
+        }
+
+        if (is_string($value) && str_contains($value, ',')) {
+            return $this->valuesFromCsv($value);
+        }
+
+        return filled($value) ? collect([$value]) : collect();
+    }
+
+    private function valuesFromCsv(string $value): Collection
+    {
+        return collect(explode(',', $value))
+            ->map(fn ($item) => trim($item))
+            ->filter(fn ($item) => $item !== '')
+            ->unique()
+            ->values();
+    }
+
+    private function currentUser()
+    {
+        try {
+            return function_exists('auth') && auth()->check() ? auth()->user() : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function assessmentStudentHasColumn(string $column): bool
+    {
+        static $columns = null;
+
+        if ($columns === null) {
+            try {
+                $table = (new AssessmentStudent())->getTable();
+                $columns = collect(Schema::getColumnListing($table));
+            } catch (\Throwable $e) {
+                $columns = collect();
+            }
+        }
+
+        return $columns->contains($column);
+    }
+
+    private function schoolLabel(?string $location): string
+    {
+        $location = trim((string) $location);
+        return $location !== '' ? $location : 'Unassigned School';
+    }
+
+    private function schoolKey(string $schoolName): string
+    {
+        return md5($schoolName);
+    }
+
+    private function schoolNameFromKey(string $schoolKey, string $role = 'super-admin'): ?string
+    {
+        $schools = $role === 'principal'
+            ? $this->principalAssignedSchools()
+            : AssessmentStudent::query()
+                ->select('location')
+                ->get()
+                ->map(fn (AssessmentStudent $student) => $this->schoolLabel($student->location))
+                ->unique()
+                ->values();
+
+        return collect($schools)->first(fn (string $schoolName) => hash_equals($this->schoolKey($schoolName), $schoolKey));
+    }
+
+    private function buildSchoolCards($students)
+    {
+        return collect($students)
+            ->groupBy(fn (AssessmentStudent $student) => $this->schoolLabel($student->location))
+            ->map(function ($schoolStudents, string $schoolName) {
+                return [
+                    'name' => $schoolName,
+                    'key' => $this->schoolKey($schoolName),
+                    'student_count' => $schoolStudents->count(),
+                    'class_count' => $schoolStudents->pluck('class_name')->filter()->unique()->count(),
+                    'latest_update' => optional($schoolStudents->max('updated_at'))->format('d M Y'),
+                ];
+            })
+            ->sortBy('name')
+            ->values();
     }
 
     private function ensureStudentSemesters(AssessmentStudent $student): void
@@ -467,7 +1007,7 @@ class AssessmentController extends Controller
                     'item_5' => [
                         1 => 'Able to trace a moving object with their eyes.',
                         2 => 'Able to differentiate short and long distances.',
-                        3 => 'Able to differentiate taste, texture, smell, etc.',
+                        3 => 'Able to differentiate taste, texture, smell, etc..',
                         4 => 'Able to differentiate rainy or sunny days, day-time or night-time.',
                     ],
                 ],
@@ -490,8 +1030,8 @@ class AssessmentController extends Controller
                     'item_3' => [
                         1 => 'Jump in one place with both feet.',
                         2 => 'Jump in one place with 1 foot.',
-                        3 => 'Can stand on one leg for a while.',
-                        4 => 'Can jump with one leg through a track (Hopscotch)',
+                        3 => 'Can jump with one leg through a track (Hopscotch)',
+                        4 => 'Answer simple questions using sentences.',
                     ],
                     'item_4' => [
                         1 => 'Able to hold an object and pick it up without falling.',
@@ -572,7 +1112,7 @@ class AssessmentController extends Controller
                 ],
             ],
             'module_6' => [
-                'name' => 'Module 6: Islamic Practice (Adab & Akhlaq)',
+                'name' => 'Module 6: Placeholder Assessment Module',
                 'items' => [
                     'item_1' => [
                         1 => 'Sing the du\'a along with other children.',
@@ -590,7 +1130,7 @@ class AssessmentController extends Controller
                         1 => 'Need to be reminded to drink water every time.',
                         2 => 'Able to grab their own bottle and drink themselves.',
                         3 => 'Able to sit when drinking without being asked.',
-                        4 => 'Able to sit when drinking without being asked.',
+                        4 => 'Answer simple questions using sentences.',
                     ],
                     'item_4' => [
                         1 => 'N/A',

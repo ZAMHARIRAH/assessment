@@ -11,12 +11,57 @@
             <h1>Student Assessment Dashboard</h1>
             <h2>Welcome back, {{ $profile->name }}</h2>
             <p class="header-copy"> </p>
+    @php
+        $role = $role ?? 'teacher';
+        $roleLabel = $roleLabel ?? 'Teacher';
+        $isSuperAdmin = $isSuperAdmin ?? false;
+        $isPrincipal = $isPrincipal ?? false;
+        $isTeacher = $isTeacher ?? !($isSuperAdmin || $isPrincipal);
+        $canCreateStudent = $canCreateStudent ?? $isTeacher;
+        $canEditScores = $canEditScores ?? $isTeacher;
+        $dashboardRoute = $dashboardRoute ?? route('assessment.dashboard');
+        $resetRoute = $resetRoute ?? $dashboardRoute;
+        $editRouteName = $editRouteName ?? 'assessment.edit';
+        $roleDashboardUrl = $roleDashboardUrl ?? route('assessment.dashboard');
+        $selectedSchool = $selectedSchool ?? null;
+        $teacherClass = $teacherClass ?? null;
+        $teacherSchool = $teacherSchool ?? null;
+
+        $pageTitle = match (true) {
+            $isSuperAdmin && $selectedSchool => $selectedSchool.' Student List',
+            $isSuperAdmin => 'Super Admin School Student List',
+            $isPrincipal && $selectedSchool => $selectedSchool.' Student List',
+            $isPrincipal => 'Principal Student Assessment List',
+            default => 'Student Assessment Dashboard',
+        };
+
+        $headerCopy = match (true) {
+            $isSuperAdmin && $selectedSchool => ' ',
+            $isSuperAdmin => ' ',
+            $isPrincipal => ' ',
+            default => ' ',
+        };
+    @endphp
+
+    <section class="page-header">
+        <div>
+            <p class="eyebrow">{{ $roleLabel }} Workspace</p>
+            <h1>{{ $pageTitle }}</h1>
+            <p class="header-copy">{{ $headerCopy }}</p>
         </div>
-        <a class="btn primary" href="{{ route('assessment.create') }}">+ Add Student</a>
+        <div class="header-actions">
+            @if ($isSuperAdmin || $isPrincipal)
+                <a class="btn ghost" href="{{ $roleDashboardUrl }}">Back {{ $roleLabel }}</a>
+            @endif
+
+
+            @if ($canCreateStudent)
+                <a class="btn primary" href="{{ route('assessment.create') }}">+ Add Student</a>
+            @endif
+        </div>
     </section>
 
     
-
     <section class="panel dashboard-filter-panel">
         <div class="panel-header">
             <div>
@@ -25,35 +70,54 @@
             </div>
         </div>
 
-        <form method="GET" action="{{ route('assessment.dashboard') }}" class="dashboard-filter-form">
+        <form method="GET" action="{{ $dashboardRoute }}" class="dashboard-filter-form">
             <label>
                 <span>Student Name</span>
                 <input type="text" name="student_name" value="{{ $filters['student_name'] ?? '' }}" placeholder="Search student name">
             </label>
 
-            <label>
-                <span>School</span>
-                <select name="location">
-                    <option value="">All schools</option>
-                    @foreach ($locations as $location)
-                        <option value="{{ $location }}" @selected(($filters['location'] ?? '') === $location)>{{ $location }}</option>
-                    @endforeach
-                </select>
-            </label>
+            @if ($isTeacher)
+                <label>
+                    <span>Assigned School</span>
+                    <input type="text" value="{{ $teacherSchool ?: '-' }}" readonly>
+                </label>
+            @elseif ($selectedSchool)
+                <label>
+                    <span>School</span>
+                    <input type="text" value="{{ $selectedSchool }}" readonly>
+                </label>
+            @else
+                <label>
+                    <span>School</span>
+                    <select name="location">
+                        <option value="">All allowed schools</option>
+                        @foreach ($locations as $location)
+                            <option value="{{ $location }}" @selected(($filters['location'] ?? '') === $location)>{{ $location }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @endif
 
-            <label>
-                <span>Class</span>
-                <select name="class_name">
-                    <option value="">All classes</option>
-                    @foreach ($classes as $className)
-                        <option value="{{ $className }}" @selected(($filters['class_name'] ?? '') === $className)>{{ $className }}</option>
-                    @endforeach
-                </select>
-            </label>
+            @if ($isTeacher)
+                <label>
+                    <span>Class</span>
+                    <input type="text" value="{{ $teacherClass ?: '-' }}" readonly>
+                </label>
+            @else
+                <label>
+                    <span>Class</span>
+                    <select name="class_name">
+                        <option value="">All classes</option>
+                        @foreach ($classes as $className)
+                            <option value="{{ $className }}" @selected(($filters['class_name'] ?? '') === $className)>{{ $className }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @endif
 
             <div class="filter-actions">
                 <button type="submit" class="btn primary">Filter</button>
-                <a href="{{ route('assessment.dashboard') }}" class="btn ghost">Reset</a>
+                <a href="{{ $resetRoute }}" class="btn ghost">Reset</a>
             </div>
         </form>
     </section>
@@ -77,7 +141,7 @@
                         <th>Sem 1</th>
                         <th>Sem 2</th>
                         <th>Total Score</th>
-                        <th>Edit</th>
+                        <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -117,13 +181,13 @@
                                 <td><strong>{{ number_format($totalScore, 1) }}%</strong></td>
 
                                 @if ($index === 0)
-                                    <td rowspan="2"><a href="{{ route('assessment.edit', $student) }}" class="btn small ghost">Edit Score</a></td>
+                                    <td rowspan="2"><a href="{{ route($editRouteName, $student) }}" class="btn small ghost">{{ $canEditScores ? 'View / Edit Score' : 'View / Print Report' }}</a></td>
                                 @endif
                             </tr>
                         @endforeach
                     @empty
                         <tr>
-                            <td colspan="8" class="empty-state">No student assessment created yet. Click Add Student to start.</td>
+                            <td colspan="8" class="empty-state">No student found for this role access.</td>
                         </tr>
                     @endforelse
                 </tbody>
