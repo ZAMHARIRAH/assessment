@@ -2,7 +2,7 @@
 
 @section('content')
     @php
-        $role = $role ?? 'super-admin';
+        $role = $role ?? 'superadmin';
         $roleLabel = $roleLabel ?? 'Super Admin';
         $heading = $heading ?? 'School Assessment Overview';
         $copy = $copy ?? 'Click a school card to view students and edit scores.';
@@ -24,7 +24,7 @@
             @php
                 $schoolRoute = $role === 'principal'
                     ? route('principal.assessment.school', $school['key'])
-                    : route('super-admin.assessment.school', $school['key']);
+                    : route('superadmin.assessment.school', $school['key']);
             @endphp
             <a class="school-card" href="{{ $schoolRoute }}">
                 <div class="school-card-top">

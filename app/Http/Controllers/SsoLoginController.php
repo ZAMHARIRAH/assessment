@@ -13,6 +13,24 @@ class SsoLoginController extends Controller
         return view('login');
     }
 
+    public function loginSubmit(Request $request)
+    {
+        $credentials = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required'],
+        ]);
+
+        if (!Auth::attempt($credentials)) {
+            return back()
+                ->withInput($request->only('email'))
+                ->with('error', 'Invalid email or password.');
+        }
+
+        $request->session()->regenerate();
+
+        return redirect()->route('assessment.dashboard');
+    }
+
     public function loginFromSystem1(Request $request)
     {
         $request->validate([
@@ -28,7 +46,7 @@ class SsoLoginController extends Controller
         $signature = $request->signature;
 
         
-        if (now()->timestamp - $timestamp > 60) {
+        if (now()->timestamp - $timestamp > 300) {
             return redirect()->route('login')
                 ->with('error', 'Login link expired.');
         }
@@ -48,12 +66,18 @@ class SsoLoginController extends Controller
 
         if (!$user) {
             return redirect()->route('login')
-                ->with('error', 'Account not found in System 2.');
+                ->with('error', 'User not found');
         }
 
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('assessment.dashboard');
+        return match ($user->role) {
+            'superadmin' => redirect()->route('superadmin.assessment.dashboard'),
+            'principal'  => redirect()->route('principal.assessment.dashboard'),
+            'teacher'    => redirect()->route('assessment.dashboard'),
+            default      => redirect()->route('login')
+                ->with('error', 'User not found'),
+        };
     }
 }
