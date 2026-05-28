@@ -49,7 +49,7 @@
                         @else
                             <input type="text" name="location" value="{{ old('location', $teacherSchool ?: $student->location) }}" readonly>
                         @endif
-                        <small class="muted">School list follows this teacher assigned school.</small>
+                        <small class="muted"> </small>
                     </label>
                     <label>
                         <span>Date Create Student</span>
@@ -69,9 +69,9 @@
                             <input type="hidden" name="assessment_class_id" value="{{ $availableClasses->first()->id }}">
                         @else
                             <input type="text" value="No class assigned yet" readonly>
-                            <small class="muted">Principal / Operator must assign class before normal use.</small>
+                            <small class="muted"> </small>
                         @endif
-                        <small class="muted">Class list follows this teacher assigned class.</small>
+                        <small class="muted"> </small>
                     </label>
                 </div>
                 <div class="form-actions print-hide">
