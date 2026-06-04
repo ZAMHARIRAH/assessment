@@ -73,7 +73,8 @@ class SsoLoginController extends Controller
         $request->session()->regenerate();
 
         return match ($user->role) {
-            'superadmin' => redirect()->route('superadmin.assessment.dashboard'),
+            'superadmin' => redirect()->route('system-admin.assessment.dashboard'),
+            'admin'      => redirect()->route('admin.assessment.dashboard'),
             'principal'  => redirect()->route('principal.assessment.dashboard'),
             'teacher'    => redirect()->route('assessment.dashboard'),
             default      => redirect()->route('login')
