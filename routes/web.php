@@ -102,3 +102,6 @@ Route::prefix('super-admin/assessment')->name('super-admin.assessment.')->group(
     Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');
     Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
 });
+
+Route::get('/login', [SsoLoginController::class, 'login'])->name('login');
+Route::get('/sso-login', [SsoLoginController::class, 'loginFromSystem1'])->name('sso.login');
