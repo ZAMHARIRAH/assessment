@@ -105,4 +105,5 @@ Route::prefix('super-admin/assessment')->name('super-admin.assessment.')->group(
 });
 
 Route::get('/login', [SsoLoginController::class, 'login'])->name('login');
+Route::post('/login', [SsoLoginController::class, 'loginSubmit'])->name('login.submit');
 Route::get('/sso-login', [SsoLoginController::class, 'loginFromSystem1'])->name('sso.login');
