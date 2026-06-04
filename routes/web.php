@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\AssessmentManagementController;
+use App\Http\Controllers\SsoLoginController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('assessment.dashboard'));
