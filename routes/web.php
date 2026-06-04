@@ -1,68 +1,104 @@
 <?php
 
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\SsoLoginController;
 use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\AssessmentManagementController;
+use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    $user = auth()->user();
+Route::get('/', fn () => redirect()->route('assessment.dashboard'));
 
-    if (!$user) {
-        return redirect()->route('login');
-    }
+Route::get('/super-admin', fn () => redirect()->route('system-admin.assessment.dashboard'));
+Route::get('/system-admin', fn () => redirect()->route('system-admin.assessment.dashboard'));
+Route::get('/admin', fn () => redirect()->route('admin.assessment.dashboard'));
+Route::get('/principal', fn () => redirect()->route('principal.assessment.dashboard'));
+Route::get('/teacher', fn () => redirect()->route('assessment.dashboard'));
 
-    return match ($user->role) {
-        'superadmin' => redirect()->route('superadmin.assessment.dashboard'),
-        'principal' => redirect()->route('principal.assessment.dashboard'),
-        'teacher' => redirect()->route('assessment.dashboard'),
-        default => redirect()->route('login'),
-    };
-})->middleware('auth');
+Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
+    Route::get('/', [AssessmentController::class, 'dashboard'])->name('dashboard');
+    Route::get('/create', [AssessmentController::class, 'create'])->name('create');
+    Route::post('/store', [AssessmentController::class, 'store'])->name('store');
+    Route::get('/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
+    Route::put('/{student}', [AssessmentController::class, 'updateStudent'])->name('update-student');
+    Route::post('/{student}/semester', [AssessmentController::class, 'saveSemester'])->name('save-semester');
+    Route::post('/{student}/edit-semester', [AssessmentController::class, 'editSemester'])->name('edit-semester');
+    Route::post('/{student}/submit-semester', [AssessmentController::class, 'submitSemester'])->name('submit-semester');
+    Route::post('/{student}/report-fields', [AssessmentController::class, 'saveReportFields'])->name('save-report-fields');
+});
 
-Route::get('/superadmin', fn () => redirect()->route('superadmin.assessment.dashboard'))
-    ->middleware(['auth', 'role.assessment:superadmin']);
+Route::prefix('principal/assessment')->name('principal.assessment.')->group(function () {
+    Route::get('/', [AssessmentController::class, 'principalDashboard'])->name('dashboard');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'principalSchool'])->name('school');
+    Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
 
-Route::get('/principal', fn () => redirect()->route('principal.assessment.dashboard'))
-    ->middleware(['auth', 'role.assessment:principal']);
-
-Route::get('/teacher', fn () => redirect()->route('assessment.dashboard'))
-    ->middleware(['auth', 'role.assessment:teacher']);
-
-Route::prefix('teacher/assessment')
-    ->middleware(['auth', 'role.assessment:teacher'])
-    ->name('assessment.')
-    ->group(function () {
-        Route::get('/', [AssessmentController::class, 'dashboard'])->name('dashboard');
-        Route::get('/create', [AssessmentController::class, 'create'])->name('create');
-        Route::post('/store', [AssessmentController::class, 'store'])->name('store');
-        Route::get('/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
-        Route::put('/{student}', [AssessmentController::class, 'updateStudent'])->name('update-student');
-        Route::post('/{student}/semester', [AssessmentController::class, 'saveSemester'])->name('save-semester');
-        Route::post('/{student}/edit-semester', [AssessmentController::class, 'editSemester'])->name('edit-semester');
-        Route::post('/{student}/submit-semester', [AssessmentController::class, 'submitSemester'])->name('submit-semester');
-        Route::post('/{student}/report-fields', [AssessmentController::class, 'saveReportFields'])->name('save-report-fields');
+    Route::prefix('management')->name('management.')->controller(AssessmentManagementController::class)->group(function () {
+        Route::get('/', 'overview')->name('overview');
+        Route::get('/classes', 'classes')->name('classes.index');
+        Route::post('/classes', 'storeClass')->name('classes.store');
+        Route::get('/classes/{classItem}/edit', 'editClass')->name('classes.edit');
+        Route::put('/classes/{classItem}', 'updateClass')->name('classes.update');
+        Route::delete('/classes/{classItem}', 'destroyClass')->name('classes.destroy');
+        Route::get('/teachers', 'teachers')->name('teachers.index');
+        Route::post('/staff', 'storeStaff')->name('staff.store');
+        Route::get('/staff/{staff}/edit', 'editStaff')->name('staff.edit');
+        Route::put('/staff/{staff}', 'updateStaff')->name('staff.update');
+        Route::delete('/staff/{staff}', 'destroyStaff')->name('staff.destroy');
     });
+});
 
-Route::prefix('principal/assessment')
-    ->middleware(['auth', 'role.assessment:principal'])
-    ->name('principal.assessment.')
-    ->group(function () {
-        Route::get('/', [AssessmentController::class, 'principalDashboard'])->name('dashboard');
-        Route::get('/school/{schoolKey}', [AssessmentController::class, 'principalSchool'])->name('school');
-        Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
+Route::prefix('system-admin/assessment')->name('system-admin.assessment.')->group(function () {
+    Route::get('/', [AssessmentController::class, 'systemAdminDashboard'])->name('dashboard');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');
+    Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
+
+    Route::prefix('management')->name('management.')->controller(AssessmentManagementController::class)->group(function () {
+        Route::get('/', 'overview')->name('overview');
+        Route::get('/schools', 'schools')->name('schools');
+        Route::post('/schools', 'storeSchool')->name('schools.store');
+        Route::get('/schools/{school}/edit', 'editSchool')->name('schools.edit');
+        Route::put('/schools/{school}', 'updateSchool')->name('schools.update');
+        Route::delete('/schools/{school}', 'destroySchool')->name('schools.destroy');
+        Route::get('/principal-operators', 'principalOperators')->name('principal-operators.index');
+        Route::get('/teachers', 'teachers')->name('teachers.index');
+        Route::post('/staff', 'storeStaff')->name('staff.store');
+        Route::get('/staff/{staff}/edit', 'editStaff')->name('staff.edit');
+        Route::put('/staff/{staff}', 'updateStaff')->name('staff.update');
+        Route::delete('/staff/{staff}', 'destroyStaff')->name('staff.destroy');
+        Route::get('/classes', 'classes')->name('classes.index');
+        Route::post('/classes', 'storeClass')->name('classes.store');
+        Route::get('/classes/{classItem}/edit', 'editClass')->name('classes.edit');
+        Route::put('/classes/{classItem}', 'updateClass')->name('classes.update');
+        Route::delete('/classes/{classItem}', 'destroyClass')->name('classes.destroy');
     });
+});
 
-Route::prefix('superadmin/assessment')
-    ->middleware(['auth', 'role.assessment:superadmin'])
-    ->name('superadmin.assessment.')
-    ->group(function () {
-        Route::get('/', [AssessmentController::class, 'superAdminDashboard'])->name('dashboard');
-        Route::get('/school/{schoolKey}', [AssessmentController::class, 'superAdminSchool'])->name('school');
-        Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
+Route::prefix('admin/assessment')->name('admin.assessment.')->group(function () {
+    Route::get('/', [AssessmentController::class, 'adminDashboard'])->name('dashboard');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'adminSchool'])->name('school');
+    Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
+
+    Route::prefix('management')->name('management.')->controller(AssessmentManagementController::class)->group(function () {
+        Route::get('/', 'overview')->name('overview');
+        Route::get('/schools', 'schools')->name('schools');
+        Route::post('/schools', 'storeSchool')->name('schools.store');
+        Route::get('/schools/{school}/edit', 'editSchool')->name('schools.edit');
+        Route::put('/schools/{school}', 'updateSchool')->name('schools.update');
+        Route::delete('/schools/{school}', 'destroySchool')->name('schools.destroy');
+        Route::get('/principal-operators', 'principalOperators')->name('principal-operators.index');
+        Route::get('/teachers', 'teachers')->name('teachers.index');
+        Route::post('/staff', 'storeStaff')->name('staff.store');
+        Route::get('/staff/{staff}/edit', 'editStaff')->name('staff.edit');
+        Route::put('/staff/{staff}', 'updateStaff')->name('staff.update');
+        Route::delete('/staff/{staff}', 'destroyStaff')->name('staff.destroy');
+        Route::get('/classes', 'classes')->name('classes.index');
+        Route::post('/classes', 'storeClass')->name('classes.store');
+        Route::get('/classes/{classItem}/edit', 'editClass')->name('classes.edit');
+        Route::put('/classes/{classItem}', 'updateClass')->name('classes.update');
+        Route::delete('/classes/{classItem}', 'destroyClass')->name('classes.destroy');
     });
+});
 
-Route::get('/login', [SsoLoginController::class, 'login'])->name('login');
-Route::post('/login', [SsoLoginController::class, 'loginSubmit'])->name('login.submit');
-
-Route::get('/sso-login', [SsoLoginController::class, 'loginFromSystem1'])->name('sso.login');
+// Backward-compatible route names for older links. Display label is now System Admin.
+Route::prefix('super-admin/assessment')->name('super-admin.assessment.')->group(function () {
+    Route::get('/', [AssessmentController::class, 'systemAdminDashboard'])->name('dashboard');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');
+    Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
+});

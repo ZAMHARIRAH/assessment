@@ -11,7 +11,8 @@ class AssessmentStudent extends Model
 
     protected $fillable = [
         'teacher_id',
-        'teacher_dblink_id',
+        'assessment_school_id',
+        'assessment_class_id',
         'student_name',
         'location',
         'date_create_student',
@@ -28,6 +29,16 @@ class AssessmentStudent extends Model
         'parent_date_2y' => 'date',
         'parent_date_3y' => 'date',
     ];
+
+    public function school()
+    {
+        return $this->belongsTo(AssessmentSchool::class, 'assessment_school_id');
+    }
+
+    public function assessmentClass()
+    {
+        return $this->belongsTo(AssessmentClass::class, 'assessment_class_id');
+    }
 
     public function semesters()
     {

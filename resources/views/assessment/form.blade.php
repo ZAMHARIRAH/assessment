@@ -7,10 +7,14 @@
         $isSuperAdmin = $isSuperAdmin ?? false;
         $isPrincipal = $isPrincipal ?? false;
         $isTeacher = $isTeacher ?? !($isSuperAdmin || $isPrincipal);
-        $roleLabel = $roleLabel ?? ($isSuperAdmin ? 'Super Admin' : ($isPrincipal ? 'Principal' : 'Teacher'));
+        $roleLabel = $roleLabel ?? ($isSuperAdmin ? 'System Admin' : ($isPrincipal ? 'Principal' : 'Teacher'));
         $canEditScores = $canEditScores ?? $isTeacher;
         $teacherClass = $teacherClass ?? null;
         $teacherSchool = $teacherSchool ?? null;
+        $teacherAssignedSchools = collect($teacherAssignedSchools ?? []);
+        $teacherAssignedClasses = collect($teacherAssignedClasses ?? []);
+        $availableSchools = collect($availableSchools ?? []);
+        $availableClasses = collect($availableClasses ?? []);
     @endphp
 
     <section class="assessment-brand-header">
@@ -32,8 +36,20 @@
                     </label>
                     <label>
                         <span>School</span>
-                        <input type="text" name="location" value="{{ old('location', $teacherSchool ?: $student->location) }}" readonly>
-                        <small class="muted">Dummy teacher is locked to this assigned school.</small>
+                        @if ($availableSchools->count() > 1)
+                            <select name="assessment_school_id" id="studentSchoolSelect" required>
+                                <option value="">Select assigned school</option>
+                                @foreach ($availableSchools as $school)
+                                    <option value="{{ $school->id }}" @selected((string) old('assessment_school_id', $student->assessment_school_id) === (string) $school->id)>{{ $school->name }}</option>
+                                @endforeach
+                            </select>
+                        @elseif ($availableSchools->count() === 1)
+                            <input type="text" value="{{ $availableSchools->first()->name }}" readonly>
+                            <input type="hidden" name="assessment_school_id" value="{{ $availableSchools->first()->id }}">
+                        @else
+                            <input type="text" name="location" value="{{ old('location', $teacherSchool ?: $student->location) }}" readonly>
+                        @endif
+                        <small class="muted"> </small>
                     </label>
                     <label>
                         <span>Date Create Student</span>
@@ -41,8 +57,21 @@
                     </label>
                     <label>
                         <span>Class</span>
-                        <input type="text" name="class_name" value="{{ old('class_name', $teacherClass ?: $student->class_name) }}" readonly>
-                        <small class="muted">Dummy teacher is locked to this class.</small>
+                        @if ($availableClasses->count() > 1)
+                            <select name="assessment_class_id" id="studentClassSelect" required>
+                                <option value="">Select assigned class</option>
+                                @foreach ($availableClasses as $class)
+                                    <option value="{{ $class->id }}" data-school-id="{{ $class->assessment_school_id }}" @selected((string) old('assessment_class_id', $student->assessment_class_id) === (string) $class->id)>{{ $class->school?->name }} — {{ $class->name }}</option>
+                                @endforeach
+                            </select>
+                        @elseif ($availableClasses->count() === 1)
+                            <input type="text" value="{{ $availableClasses->first()->school?->name }} — {{ $availableClasses->first()->name }}" readonly>
+                            <input type="hidden" name="assessment_class_id" value="{{ $availableClasses->first()->id }}">
+                        @else
+                            <input type="text" value="No class assigned yet" readonly>
+                            <small class="muted"> </small>
+                        @endif
+                        <small class="muted"> </small>
                     </label>
                 </div>
                 <div class="form-actions print-hide">
@@ -50,6 +79,32 @@
                 </div>
             </form>
         </section>
+
+        @if ($availableClasses->count() > 1 && $availableSchools->count() > 1)
+            <script>
+                (function () {
+                    const schoolSelect = document.getElementById('studentSchoolSelect');
+                    const classSelect = document.getElementById('studentClassSelect');
+                    if (!schoolSelect || !classSelect) return;
+
+                    function syncClassOptions() {
+                        const selectedSchool = schoolSelect.value;
+                        Array.from(classSelect.options).forEach(function (option) {
+                            if (!option.value) return;
+                            option.hidden = selectedSchool && option.dataset.schoolId !== selectedSchool;
+                        });
+
+                        const selectedOption = classSelect.options[classSelect.selectedIndex];
+                        if (selectedOption && selectedOption.hidden) {
+                            classSelect.value = '';
+                        }
+                    }
+
+                    schoolSelect.addEventListener('change', syncClassOptions);
+                    syncClassOptions();
+                })();
+            </script>
+        @endif
     @endif
 
     @if ($mode === 'edit')
@@ -85,15 +140,18 @@
             <h2>Semester Duration</h2>
             <div class="sem-grid">
                 @for ($sem = 1; $sem <= 4; $sem++)
-                    @php $semData = $semesters->get($sem); @endphp
+                    @php
+                        $semData = $semesters->get($sem);
+                        $displaySemLabel = $sem === 3 ? 'Sem 1' : ($sem === 4 ? 'Sem 2' : 'Sem '.$sem);
+                    @endphp
                     <div class="sem-card" data-sem-card="{{ $sem }}">
                         <div class="sem-card-head">
-                            <strong>Sem {{ $sem }}</strong>
+                            <strong>{{ $displaySemLabel }}</strong>
                             <div class="sem-card-buttons">
                                 @if ($canEditScores)
                                     <button type="button" class="btn small ghost edit-sem-btn" data-edit-sem="{{ $sem }}">Edit</button>
                                 @endif
-                                <button type="button" class="btn small primary print-sem-btn" data-print-sem="{{ $sem }}">{{ $sem === 3 ? 'Print Sem 1' : ($sem === 4 ? 'Print Sem 2' : 'Print Sem '.$sem) }}</button>
+                                <button type="button" class="btn small primary print-sem-btn" data-print-sem="{{ $sem }}">Print {{ $displaySemLabel }}</button>
                             </div>
                         </div>
                         <div class="date-row">

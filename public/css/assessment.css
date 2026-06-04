@@ -2820,65 +2820,116 @@ label span,
     white-space: nowrap;
 }
 
-/*Login Page*/
-.login-page {
-    min-height: calc(100vh - 80px);
+.management-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 18px;
+}
+.management-shortcut {
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 32px 16px;
-    background: #ffffff;
-}
-
-.login-panel {
-    width: min(100%, 460px);
-    background: rgba(255, 255, 255, .96);
-    border: 1px solid var(--line);
-    border-radius: 28px;
-    box-shadow: var(--shadow);
-    padding: 28px;
-}
-
-.login-brand {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 24px;
-}
-
-.login-brand h1 {
-    font-size: 28px;
-    margin: 0;
-    color: var(--purple-dark);
-}
-
-.login-copy {
-    margin: 8px 0 0;
-    color: var(--muted);
-    line-height: 1.5;
-}
-
-.login-form {
-    display: grid;
+    justify-content: space-between;
     gap: 16px;
 }
-
-.login-btn {
+.management-form { display: grid; gap: 14px; }
+.management-form-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.management-form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+select {
     width: 100%;
-    margin-top: 4px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px 13px;
+    font: inherit;
+    background: white;
+    outline: none;
+}
+select:focus { border-color: var(--purple); box-shadow: 0 0 0 4px var(--purple-soft); }
+select[multiple] { padding: 8px; min-height: 112px; }
+select[multiple] option { padding: 7px 8px; border-radius: 8px; }
+.compact-table th, .compact-table td { padding: 10px 11px; }
+.action-cell { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.action-cell form { margin: 0; }
+.btn.danger { background: #fee2e2; color: var(--danger); }
+.management-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 900px) {
+    .management-form-grid,
+    .management-form-grid.three,
+    .management-stats { grid-template-columns: 1fr; }
+    .management-shortcut { align-items: flex-start; flex-direction: column; }
 }
 
-@media (max-width: 560px) {
-    .login-panel {
-        padding: 22px;
-        border-radius: 22px;
-    }
-
-    .login-brand {
-        align-items: flex-start;
-    }
-
-    .login-brand h1 {
-        font-size: 24px;
-    }
+.field-title {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--text);
+    font-weight: 900;
+}
+.checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+}
+.school-checkbox-grid,
+.class-checkbox-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    max-height: 310px;
+    overflow-y: auto;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: #f8fafc;
+}
+.checkbox-list-search {
+    width: 100%;
+    margin: 0 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 11px 13px;
+    font: inherit;
+    background: white;
+    outline: none;
+}
+.checkbox-list-search:focus { border-color: var(--purple); box-shadow: 0 0 0 4px var(--purple-soft); }
+.check-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    font-weight: 800;
+}
+.check-card input { margin-top: 3px; }
+.check-card em {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 800;
+}
+.create-toggle { display: grid; gap: 16px; }
+.create-toggle > summary {
+    width: fit-content;
+    list-style: none;
+    cursor: pointer;
+}
+.create-toggle > summary::-webkit-details-marker { display: none; }
+.stacked-lines {
+    display: grid;
+    gap: 4px;
+}
+.stacked-lines span {
+    display: block;
+    padding: 2px 0;
+    border-bottom: 1px solid #eef2ff;
+}
+.stacked-lines span:last-child { border-bottom: 0; }
+.small-note { margin: -4px 0 8px; }
+.merged-overview-table td[rowspan] {
+    vertical-align: top;
+    background: #faf5ff;
 }

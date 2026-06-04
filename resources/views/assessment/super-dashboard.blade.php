@@ -2,8 +2,8 @@
 
 @section('content')
     @php
-        $role = $role ?? 'superadmin';
-        $roleLabel = $roleLabel ?? 'Super Admin';
+        $role = $role ?? 'system-admin';
+        $roleLabel = $roleLabel ?? 'System Admin';
         $heading = $heading ?? 'School Assessment Overview';
         $copy = $copy ?? 'Click a school card to view students and edit scores.';
         $showAllStudentsCard = false;
@@ -17,14 +17,31 @@
         </div>
     </section>
 
-    
+
+    @php
+        $managementRoute = match ($role) {
+            'principal' => route('principal.assessment.management.overview'),
+            'admin' => route('admin.assessment.management.overview'),
+            default => route('system-admin.assessment.management.overview'),
+        };
+    @endphp
+
+    <section class="management-shortcut panel">
+        <div>
+            <h2>Setup Data</h2>
+            <p class="header-copy"> </p>
+        </div>
+        <a class="btn primary" href="{{ $managementRoute }}">Open Setup Data</a>
+    </section>
 
     <section class="school-card-grid">
         @forelse ($schoolCards as $school)
             @php
-                $schoolRoute = $role === 'principal'
-                    ? route('principal.assessment.school', $school['key'])
-                    : route('superadmin.assessment.school', $school['key']);
+                $schoolRoute = match ($role) {
+                    'principal' => route('principal.assessment.school', $school['key']),
+                    'admin' => route('admin.assessment.school', $school['key']),
+                    default => route('system-admin.assessment.school', $school['key']),
+                };
             @endphp
             <a class="school-card" href="{{ $schoolRoute }}">
                 <div class="school-card-top">
