@@ -7,7 +7,7 @@
         $isSuperAdmin = $isSuperAdmin ?? false;
         $isPrincipal = $isPrincipal ?? false;
         $isTeacher = $isTeacher ?? !($isSuperAdmin || $isPrincipal);
-        $roleLabel = $roleLabel ?? ($isSuperAdmin ? 'System Admin' : ($isPrincipal ? 'Principal' : 'Teacher'));
+        $roleLabel = $roleLabel ?? ($isSuperAdmin ? 'System Admin' : ($isPrincipal ? 'Admin / Operator' : 'Teacher'));
         $canEditScores = $canEditScores ?? $isTeacher;
         $teacherClass = $teacherClass ?? null;
         $teacherSchool = $teacherSchool ?? null;
@@ -20,7 +20,7 @@
     <section class="assessment-brand-header">
         <img src="{{ asset('images/PCP Assessment Header.jpeg') }}?v={{ file_exists(public_path('images/PCP Assessment Header.jpeg')) ? filemtime(public_path('images/PCP Assessment Header.jpeg')) : time() }}" alt="Creative Play Curriculum Yearly Assessment">
         <div class="assessment-brand-actions">
-            <a class="btn ghost" href="{{ $backDashboardUrl }}">Back {{ $roleLabel }}</a>
+            <a class="btn back-dashboard-btn" href="{{ $backDashboardUrl }}">Back</a>
         </div>
     </section>
 
@@ -35,10 +35,10 @@
                         <input type="text" name="student_name" value="{{ old('student_name', $student->student_name) }}" required>
                     </label>
                     <label>
-                        <span>School</span>
+                        <span>Playschool</span>
                         @if ($availableSchools->count() > 1)
                             <select name="assessment_school_id" id="studentSchoolSelect" required>
-                                <option value="">Select assigned school</option>
+                                <option value="">Select assigned playschool</option>
                                 @foreach ($availableSchools as $school)
                                     <option value="{{ $school->id }}" @selected((string) old('assessment_school_id', $student->assessment_school_id) === (string) $school->id)>{{ $school->name }}</option>
                                 @endforeach
@@ -118,7 +118,7 @@
                     <strong>{{ $student->student_name ?: '-' }}</strong>
                 </div>
                 <div class="student-static-item">
-                    <span>School</span>
+                    <span>Playschool</span>
                     <strong>{{ $student->location ?: '-' }}</strong>
                 </div>
                 <div class="student-static-item">

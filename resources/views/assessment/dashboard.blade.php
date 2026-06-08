@@ -19,12 +19,13 @@
         $teacherSchool = $teacherSchool ?? null;
         $teacherAssignedSchools = collect($teacherAssignedSchools ?? []);
         $teacherAssignedClasses = collect($teacherAssignedClasses ?? []);
+        $availableTeachers = collect($availableTeachers ?? []);
 
         $pageTitle = match (true) {
             $isSuperAdmin && $selectedSchool => $selectedSchool.' Student List',
-            $isSuperAdmin => 'System Admin School Student List',
+            $isSuperAdmin => 'System Admin Playschool Student List',
             $isPrincipal && $selectedSchool => $selectedSchool.' Student List',
-            $isPrincipal => 'Principal Student Assessment List',
+            $isPrincipal => 'Admin / Operator Student Assessment List',
             default => 'Student Assessment Dashboard',
         };
 
@@ -43,10 +44,7 @@
             <p class="header-copy">{{ $headerCopy }}</p>
         </div>
         <div class="header-actions">
-            @if ($isSuperAdmin || ($isAdmin ?? false) || $isPrincipal)
-                <a class="btn ghost" href="{{ $roleDashboardUrl }}">Back {{ $roleLabel }}</a>
-            @endif
-
+            <a class="btn back-dashboard-btn" href="{{ ($isSuperAdmin || ($isAdmin ?? false) || $isPrincipal) ? $roleDashboardUrl : 'javascript:history.back()' }}">Back</a>
 
             @if ($canCreateStudent)
                 <a class="btn primary" href="{{ route('assessment.create') }}">+ Add Student</a>
@@ -71,10 +69,10 @@
 
             @if ($isTeacher)
                 <label>
-                    <span>Assigned School</span>
+                    <span>Assigned Playschool</span>
                     @if ($teacherAssignedSchools->count() > 1)
                         <select name="location" onchange="this.form.submit()">
-                            <option value="">All assigned schools</option>
+                            <option value="">All assigned playschools</option>
                             @foreach ($teacherAssignedSchools as $schoolName)
                                 <option value="{{ $schoolName }}" @selected(($filters['location'] ?? '') === $schoolName)>{{ $schoolName }}</option>
                             @endforeach
@@ -86,14 +84,14 @@
                 </label>
             @elseif ($selectedSchool)
                 <label>
-                    <span>School</span>
+                    <span>Playschool</span>
                     <input type="text" value="{{ $selectedSchool }}" readonly>
                 </label>
             @else
                 <label>
-                    <span>School</span>
+                    <span>Playschool</span>
                     <select name="location">
-                        <option value="">All allowed schools</option>
+                        <option value="">All allowed playschools</option>
                         @foreach ($locations as $location)
                             <option value="{{ $location }}" @selected(($filters['location'] ?? '') === $location)>{{ $location }}</option>
                         @endforeach
@@ -128,6 +126,20 @@
                 </label>
             @endif
 
+            @if (! $isTeacher)
+                <label class="teacher-filter-field">
+                    <span>Teacher</span>
+                    <select name="teacher_id">
+                        <option value="">All teachers</option>
+                        @foreach ($availableTeachers as $teacher)
+                            <option value="{{ $teacher->id }}" @selected(($filters['teacher_id'] ?? '') === (string) $teacher->id)>
+                                {{ $teacher->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+            @endif
+
             <div class="filter-actions">
                 <button type="submit" class="btn primary">Filter</button>
                 <a href="{{ $resetRoute }}" class="btn ghost">Reset</a>
@@ -148,7 +160,7 @@
                 <thead>
                     <tr>
                         <th>Student Name</th>
-                        <th>School</th>
+                        <th>Playschool</th>
                         <th>Class</th>
                         <th>Assessment Result</th>
                         <th>Sem 1</th>

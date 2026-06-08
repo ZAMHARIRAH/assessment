@@ -12,8 +12,12 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('assessment_students', function (Blueprint $table) {
-            $table->unsignedBigInteger('teacher_dblink_id')->nullable()->after('teacher_id');
-            $table->foreign('teacher_id')->references('id')->on('users')->nullOnDelete();
+            if (! Schema::hasColumn('assessment_students', 'teacher_dblink_id')) {
+                $table->unsignedBigInteger('teacher_dblink_id')->nullable()->after('teacher_id');
+            }
+
+            // Standalone assessment uses assessment_staff, not users.
+            // Do not add a users foreign key because this database may not have a users table yet.
         });
     }
 
@@ -23,8 +27,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('assessment_students', function (Blueprint $table) {
-            $table->dropColumn('teacher_dblink_id');
-            $table->dropForeign(['teacher_id']);
+            if (Schema::hasColumn('assessment_students', 'teacher_dblink_id')) {
+                $table->dropColumn('teacher_dblink_id');
+            }
         });
     }
 };

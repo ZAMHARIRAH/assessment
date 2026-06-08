@@ -28,7 +28,7 @@ class SsoLoginController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->route('assessment.dashboard');
+        return $this->redirectByRole(Auth::user()?->role);
     }
 
     public function loginFromSystem1(Request $request)
@@ -72,12 +72,16 @@ class SsoLoginController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
-        return match ($user->role) {
-            'superadmin' => redirect()->route('superadmin.assessment.dashboard'),
-            'principal'  => redirect()->route('principal.assessment.dashboard'),
-            'teacher'    => redirect()->route('assessment.dashboard'),
-            default      => redirect()->route('login')
-                ->with('error', 'User not found'),
+        return $this->redirectByRole($user->role);
+    }
+
+    private function redirectByRole(?string $role)
+    {
+        return match ($role) {
+            'superadmin', 'system_admin' => redirect()->route('system-admin.assessment.dashboard'),
+            'admin', 'operator', 'principal' => redirect()->route('admin.assessment.dashboard'),
+            'teacher' => redirect()->route('assessment.dashboard'),
+            default => redirect()->route('login')->with('error', 'User not found'),
         };
     }
 }

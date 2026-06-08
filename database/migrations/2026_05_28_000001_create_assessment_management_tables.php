@@ -19,7 +19,8 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('email')->unique();
-            $table->enum('role', ['system_admin', 'admin', 'principal', 'operator', 'teacher'])->index();
+            $table->string('password')->nullable();
+            $table->enum('role', ['system_admin', 'admin', 'operator', 'teacher'])->index();
             $table->string('phone')->nullable();
             $table->string('status')->default('active');
             $table->timestamps();

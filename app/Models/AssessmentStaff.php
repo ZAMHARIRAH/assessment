@@ -9,7 +9,9 @@ class AssessmentStaff extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'email', 'role', 'phone', 'status'];
+    protected $fillable = ['name', 'email', 'role', 'phone', 'status', 'password'];
+
+    protected $hidden = ['password'];
 
     public function schools()
     {
@@ -21,9 +23,9 @@ class AssessmentStaff extends Model
         return $this->belongsToMany(AssessmentClass::class, 'assessment_class_teacher')->withTimestamps();
     }
 
-    public function scopePrincipalOperator($query)
+    public function scopeAdminOperator($query)
     {
-        return $query->whereIn('role', ['principal', 'operator']);
+        return $query->whereIn('role', ['admin', 'operator']);
     }
 
     public function scopeTeacher($query)

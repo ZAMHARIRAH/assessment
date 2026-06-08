@@ -9,7 +9,8 @@ Route::get('/', fn () => redirect()->route('assessment.dashboard'));
 Route::get('/super-admin', fn () => redirect()->route('system-admin.assessment.dashboard'));
 Route::get('/system-admin', fn () => redirect()->route('system-admin.assessment.dashboard'));
 Route::get('/admin', fn () => redirect()->route('admin.assessment.dashboard'));
-Route::get('/principal', fn () => redirect()->route('principal.assessment.dashboard'));
+Route::get('/principal', fn () => redirect()->route('admin.assessment.dashboard'));
+Route::get('/admin-operator', fn () => redirect()->route('admin.assessment.dashboard'));
 Route::get('/teacher', fn () => redirect()->route('assessment.dashboard'));
 
 Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
@@ -24,9 +25,10 @@ Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
     Route::post('/{student}/report-fields', [AssessmentController::class, 'saveReportFields'])->name('save-report-fields');
 });
 
-Route::prefix('principal/assessment')->name('principal.assessment.')->group(function () {
+Route::prefix('admin-operator/assessment')->name('principal.assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'principalDashboard'])->name('dashboard');
-    Route::get('/school/{schoolKey}', [AssessmentController::class, 'principalSchool'])->name('school');
+    Route::get('/playschool/{schoolKey}', [AssessmentController::class, 'principalSchool'])->name('school');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'principalSchool'])->name('school.legacy');
     Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
 
     Route::prefix('management')->name('management.')->controller(AssessmentManagementController::class)->group(function () {
@@ -46,18 +48,25 @@ Route::prefix('principal/assessment')->name('principal.assessment.')->group(func
 
 Route::prefix('system-admin/assessment')->name('system-admin.assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'systemAdminDashboard'])->name('dashboard');
-    Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');
+    Route::get('/playschool/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school.legacy');
     Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
 
     Route::prefix('management')->name('management.')->controller(AssessmentManagementController::class)->group(function () {
         Route::get('/', 'overview')->name('overview');
-        Route::get('/schools', 'schools')->name('schools');
-        Route::post('/schools', 'storeSchool')->name('schools.store');
-        Route::get('/schools/{school}/edit', 'editSchool')->name('schools.edit');
-        Route::put('/schools/{school}', 'updateSchool')->name('schools.update');
-        Route::delete('/schools/{school}', 'destroySchool')->name('schools.destroy');
-        Route::get('/principal-operators', 'principalOperators')->name('principal-operators.index');
+        Route::get('/playschools', 'schools')->name('schools');
+        Route::post('/playschools', 'storeSchool')->name('schools.store');
+        Route::get('/playschools/template', 'downloadPlayschoolTemplate')->name('playschools.template');
+        Route::post('/playschools/import', 'importPlayschools')->name('playschools.import');
+        Route::get('/playschools/{school}/edit', 'editSchool')->name('schools.edit');
+        Route::put('/playschools/{school}', 'updateSchool')->name('schools.update');
+        Route::delete('/playschools/{school}', 'destroySchool')->name('schools.destroy');
+        Route::get('/admin-operators', 'principalOperators')->name('principal-operators.index');
+        Route::get('/admin-operators/template', 'downloadAdminOperatorTemplate')->name('admin-operators.template');
+        Route::post('/admin-operators/import', 'importAdminOperators')->name('admin-operators.import');
         Route::get('/teachers', 'teachers')->name('teachers.index');
+        Route::get('/teachers/template', 'downloadTeacherTemplate')->name('teachers.template');
+        Route::post('/teachers/import', 'importTeachers')->name('teachers.import');
         Route::post('/staff', 'storeStaff')->name('staff.store');
         Route::get('/staff/{staff}/edit', 'editStaff')->name('staff.edit');
         Route::put('/staff/{staff}', 'updateStaff')->name('staff.update');
@@ -72,17 +81,18 @@ Route::prefix('system-admin/assessment')->name('system-admin.assessment.')->grou
 
 Route::prefix('admin/assessment')->name('admin.assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'adminDashboard'])->name('dashboard');
-    Route::get('/school/{schoolKey}', [AssessmentController::class, 'adminSchool'])->name('school');
+    Route::get('/playschool/{schoolKey}', [AssessmentController::class, 'adminSchool'])->name('school');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'adminSchool'])->name('school.legacy');
     Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
 
     Route::prefix('management')->name('management.')->controller(AssessmentManagementController::class)->group(function () {
         Route::get('/', 'overview')->name('overview');
-        Route::get('/schools', 'schools')->name('schools');
-        Route::post('/schools', 'storeSchool')->name('schools.store');
-        Route::get('/schools/{school}/edit', 'editSchool')->name('schools.edit');
-        Route::put('/schools/{school}', 'updateSchool')->name('schools.update');
-        Route::delete('/schools/{school}', 'destroySchool')->name('schools.destroy');
-        Route::get('/principal-operators', 'principalOperators')->name('principal-operators.index');
+        Route::get('/playschools', 'schools')->name('schools');
+        Route::post('/playschools', 'storeSchool')->name('schools.store');
+        Route::get('/playschools/{school}/edit', 'editSchool')->name('schools.edit');
+        Route::put('/playschools/{school}', 'updateSchool')->name('schools.update');
+        Route::delete('/playschools/{school}', 'destroySchool')->name('schools.destroy');
+        Route::get('/admin-operators', 'principalOperators')->name('principal-operators.index');
         Route::get('/teachers', 'teachers')->name('teachers.index');
         Route::post('/staff', 'storeStaff')->name('staff.store');
         Route::get('/staff/{staff}/edit', 'editStaff')->name('staff.edit');
@@ -99,6 +109,7 @@ Route::prefix('admin/assessment')->name('admin.assessment.')->group(function () 
 // Backward-compatible route names for older links. Display label is now System Admin.
 Route::prefix('super-admin/assessment')->name('super-admin.assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'systemAdminDashboard'])->name('dashboard');
-    Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');
+    Route::get('/playschool/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');
+    Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school.legacy');
     Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
 });

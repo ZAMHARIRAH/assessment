@@ -19,9 +19,9 @@
         @csrf
         @if($mode === 'edit') @method('PUT') @endif
         <div class="form-grid management-form-grid three">
-            <label><span>School</span>
+            <label><span>Playschool</span>
                 <select name="assessment_school_id" required>
-                    <option value="">Select school</option>
+                    <option value="">Select playschool</option>
                     @foreach($schools as $school)
                         <option value="{{ $school->id }}" @selected((string) old('assessment_school_id', $classItem->assessment_school_id) === (string) $school->id)>{{ $school->name }}</option>
                     @endforeach
@@ -38,7 +38,7 @@
     <div class="panel-header"><div><h2>Class List</h2><p> </p></div></div>
     <div class="table-wrap">
         <table class="dashboard-table compact-table">
-            <thead><tr><th>School</th><th>Class</th><th>Description</th><th>Assigned Teacher</th><th>Total Student</th><th>Action</th></tr></thead>
+            <thead><tr><th>Playschool</th><th>Class</th><th>Description</th><th>Assigned Teacher</th><th>Total Student</th><th>Action</th></tr></thead>
             <tbody>
                 @forelse($classes as $item)
                     <tr>

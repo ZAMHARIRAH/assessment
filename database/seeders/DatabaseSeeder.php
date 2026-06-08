@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
     {
         if (Schema::hasTable('assessment_schools')) {
             $this->seedSchoolsFromCsv();
+            $this->ensurePresetClassesForAllSchools();
             $this->seedPrincipalOperatorsFromCsv();
             $this->seedTeachersFromCsv();
         }
@@ -45,9 +46,13 @@ class DatabaseSeeder extends Seeder
         foreach ($this->csvRows(database_path('seeders/imports/assessment_principal_operators.csv')) as $row) {
             $email = trim($row['email'] ?? '');
             $name = trim($row['name'] ?? '');
-            $role = trim($row['role'] ?? 'principal');
+            $role = trim($row['role'] ?? 'admin');
 
-            if ($email === '' || $name === '' || ! in_array($role, ['principal', 'operator'], true)) {
+            if ($role === 'principal') {
+                $role = 'admin';
+            }
+
+            if ($email === '' || $name === '' || ! in_array($role, ['admin', 'operator'], true)) {
                 continue;
             }
 
@@ -85,9 +90,30 @@ class DatabaseSeeder extends Seeder
                 ]
             );
 
-            $staff->schools()->sync($this->schoolIdsFromNames($row['schools'] ?? ''));
-            // Class assignment is controlled by Principal / Operator after classes are created.
+            $schoolIds = $this->schoolIdsFromNames($row['schools'] ?? '');
+            $staff->schools()->sync($schoolIds);
+            $staff->classes()->sync($this->classIdsFromNames($schoolIds, $row['classes'] ?? ''));
+
         }
+    }
+
+
+    private function ensurePresetClassesForAllSchools(): void
+    {
+        AssessmentSchool::orderBy('name')->get()->each->ensureDefaultClasses();
+    }
+
+    private function classIdsFromNames(array $schoolIds, string $value): array
+    {
+        $classNames = $this->splitList($value);
+        if (empty($classNames)) {
+            return [];
+        }
+
+        return AssessmentClass::whereIn('assessment_school_id', $schoolIds)
+            ->whereIn('name', $classNames)
+            ->pluck('id')
+            ->all();
     }
 
     private function schoolIdsFromNames(string $value): array
@@ -124,7 +150,7 @@ class DatabaseSeeder extends Seeder
         while (($data = fgetcsv($handle)) !== false) {
             $row = [];
             foreach ($headers as $index => $header) {
-                $row[trim($header)] = $data[$index] ?? null;
+                $row[trim((string) $header, "\xEF\xBB\xBF \t\n\r\0\x0B")] = $data[$index] ?? null;
             }
             $rows[] = $row;
         }

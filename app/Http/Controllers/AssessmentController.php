@@ -18,7 +18,7 @@ use Illuminate\View\View;
 class AssessmentController extends Controller
 {
     private const DUMMY_TEACHER_CLASS = 'Teacher Class';
-    private const DUMMY_TEACHER_SCHOOL = 'Teacher Assigned School';
+    private const DUMMY_TEACHER_SCHOOL = 'Teacher Assigned Playschool';
 
     public function dashboard(Request $request): View
     {
@@ -31,8 +31,25 @@ class AssessmentController extends Controller
 
         return view('assessment.super-dashboard', [
             'role' => 'principal',
-            'roleLabel' => 'Principal / Operator',
-            'heading' => 'Principal / Operator School Overview',
+            'roleLabel' => 'Admin / Operator',
+            'heading' => 'Admin / Operator School Overview',
+            'copy' => ' ',
+            'schoolCards' => $schoolCards,
+            'totalStudents' => $schoolCards->sum('student_count'),
+            'totalSchools' => $schoolCards->count(),
+            'showAllStudentsCard' => false,
+            'allStudentsRoute' => null,
+        ]);
+    }
+
+    private function adminOperatorDashboard(Request $request): View
+    {
+        $schoolCards = $this->buildSchoolCardsForSchools($this->principalAssignedSchools());
+
+        return view('assessment.super-dashboard', [
+            'role' => 'principal',
+            'roleLabel' => 'Admin / Operator',
+            'heading' => 'Admin / Operator School Overview',
             'copy' => ' ',
             'schoolCards' => $schoolCards,
             'totalStudents' => $schoolCards->sum('student_count'),
@@ -65,7 +82,7 @@ class AssessmentController extends Controller
 
     public function adminDashboard(Request $request): View
     {
-        return $this->adminOverviewDashboard('admin', 'Admin');
+        return $this->adminOperatorDashboard($request);
     }
 
     public function adminSchool(Request $request, string $schoolKey): View
@@ -106,7 +123,7 @@ class AssessmentController extends Controller
     private function renderStudentList(Request $request, string $role, ?string $selectedSchool = null, ?string $selectedSchoolKey = null): View
     {
         $isTeacher = $role === 'teacher';
-        $isPrincipal = $role === 'principal';
+        $isPrincipal = in_array($role, ['principal', 'admin'], true);
         $isSystemAdmin = in_array($role, ['system-admin', 'super-admin'], true);
         $isAdmin = $role === 'admin';
         $isSuperAdmin = $isSystemAdmin;
@@ -123,6 +140,7 @@ class AssessmentController extends Controller
             'class_name' => $isTeacher
                 ? trim((string) $request->query('class_name', $teacherAssignedClasses->count() === 1 ? $teacherAssignedClasses->first() : ''))
                 : trim((string) $request->query('class_name', '')),
+            'teacher_id' => $isTeacher ? '' : trim((string) $request->query('teacher_id', '')),
         ];
 
         if ($isTeacher && $filters['location'] !== '' && ! $teacherAssignedSchools->contains($filters['location'])) {
@@ -145,21 +163,16 @@ class AssessmentController extends Controller
                 ->sort()
                 ->values();
 
-        $classesQuery = clone $baseQuery;
-        if ($selectedSchool !== null) {
-            $classesQuery = $this->applySchoolScope($classesQuery, $selectedSchool);
-        } elseif ($isTeacher && $filters['location'] !== '') {
-            $classesQuery = $this->applySchoolScope($classesQuery, $filters['location']);
-        }
-
         $classes = $isTeacher
             ? $this->teacherAssignedClassesForSchool($filters['location'])
-            : $classesQuery
-                ->whereNotNull('class_name')
-                ->where('class_name', '!=', '')
-                ->distinct()
-                ->orderBy('class_name')
-                ->pluck('class_name');
+            : $this->availableClassesForStudentList($role, $selectedSchool, $filters['location']);
+
+        $teacherFilterSchools = $isTeacher ? collect() : $this->teacherFilterSchools($role, $selectedSchool, $filters['location']);
+        $availableTeachers = $isTeacher ? collect() : $this->teachersForSchools($teacherFilterSchools);
+
+        if (! $isTeacher && $filters['teacher_id'] !== '' && ! $availableTeachers->pluck('id')->map(fn ($id) => (string) $id)->contains($filters['teacher_id'])) {
+            $filters['teacher_id'] = '';
+        }
 
         $studentsQuery = $this->studentsForRoleQuery($role)
             ->with(['responses', 'semesters'])
@@ -172,7 +185,17 @@ class AssessmentController extends Controller
         }
 
         $students = $studentsQuery
-            ->when($filters['class_name'] !== '', fn ($query) => $query->where('class_name', $filters['class_name']))
+            ->when($filters['class_name'] !== '', function ($query) use ($filters) {
+                $query->where(function ($classQuery) use ($filters) {
+                    $classQuery->where('class_name', $filters['class_name']);
+
+                    $classModel = AssessmentClass::where('name', $filters['class_name'])->first();
+                    if ($classModel) {
+                        $classQuery->orWhere('assessment_class_id', $classModel->id);
+                    }
+                });
+            })
+            ->when(! $isTeacher && $filters['teacher_id'] !== '' && $this->assessmentStudentHasColumn('teacher_id'), fn ($query) => $query->where('teacher_id', $filters['teacher_id']))
             ->latest()
             ->get()
             ->map(function (AssessmentStudent $student) {
@@ -186,7 +209,7 @@ class AssessmentController extends Controller
             'locations' => $locations,
             'classes' => $classes,
             'role' => $role,
-            'roleLabel' => $isSystemAdmin ? 'System Admin' : ($isAdmin ? 'Admin' : ($isPrincipal ? 'Principal' : 'Teacher')),
+            'roleLabel' => $isSystemAdmin ? 'System Admin' : ($isAdmin || $isPrincipal ? 'Admin / Operator' : 'Teacher'),
             'isSuperAdmin' => $isSystemAdmin,
             'isAdmin' => $isAdmin,
             'isPrincipal' => $isPrincipal,
@@ -199,6 +222,7 @@ class AssessmentController extends Controller
             'teacherSchool' => $teacherSchool,
             'teacherAssignedSchools' => $teacherAssignedSchools,
             'teacherAssignedClasses' => $teacherAssignedClasses,
+            'availableTeachers' => $availableTeachers,
             'dashboardRoute' => $this->studentListRoute($role, $selectedSchoolKey),
             'resetRoute' => $this->studentListRoute($role, $selectedSchoolKey),
             'editRouteName' => $this->roleRoutePrefix($role).'.edit',
@@ -270,7 +294,7 @@ class AssessmentController extends Controller
             'lockState' => $this->semesterLockState($student),
             'mode' => 'edit',
             'routePrefix' => $routePrefix,
-            'backDashboardUrl' => $this->roleDashboardUrl($this->currentRole()),
+            'backDashboardUrl' => $this->studentListBackUrlForStudent($student),
             'isSuperAdmin' => in_array($this->currentRole(), ['system-admin', 'super-admin'], true),
             'isPrincipal' => $this->currentRole() === 'principal',
             'isTeacher' => $this->currentRole() === 'teacher',
@@ -471,11 +495,11 @@ class AssessmentController extends Controller
     {
         $role = $this->currentRole();
 
-        if (in_array($role, ['system-admin', 'super-admin', 'admin'], true)) {
+        if (in_array($role, ['system-admin', 'super-admin'], true)) {
             return;
         }
 
-        if ($role === 'principal') {
+        if (in_array($role, ['principal', 'admin'], true)) {
             $principalSchools = $this->principalAssignedSchools();
 
             abort_if(
@@ -559,8 +583,8 @@ class AssessmentController extends Controller
         return match ($this->currentRole()) {
             'system-admin' => 'System Admin',
             'super-admin' => 'System Admin',
-            'admin' => 'Admin',
-            'principal' => 'Principal',
+            'admin' => 'Admin / Operator',
+            'principal' => 'Admin / Operator',
             default => 'Teacher',
         };
     }
@@ -587,6 +611,24 @@ class AssessmentController extends Controller
         };
     }
 
+    private function studentListBackUrlForStudent(AssessmentStudent $student): string
+    {
+        $role = $this->currentRole();
+
+        if ($role === 'teacher') {
+            return route('assessment.dashboard');
+        }
+
+        $schoolName = $student->school?->name ?: $student->location;
+        $schoolName = trim((string) $schoolName);
+
+        if ($schoolName === '') {
+            return $this->roleDashboardUrl($role);
+        }
+
+        return $this->studentListRoute($role, $this->schoolKey($schoolName));
+    }
+
     private function studentListRoute(string $role, ?string $selectedSchoolKey = null): string
     {
         if (in_array($role, ['system-admin', 'super-admin'], true)) {
@@ -610,11 +652,67 @@ class AssessmentController extends Controller
         return route('assessment.dashboard');
     }
 
+
+    private function availableClassesForStudentList(string $role, ?string $selectedSchool = null, ?string $filterSchool = null): Collection
+    {
+        $schoolNames = $this->studentListSchoolScope($role, $selectedSchool, $filterSchool);
+
+        $query = AssessmentClass::with('school')
+            ->whereHas('teachers', fn ($q) => $q->where('role', 'teacher')->where('status', 'active'))
+            ->orderBy('name');
+
+        if ($schoolNames->isNotEmpty()) {
+            $query->whereHas('school', fn ($q) => $q->whereIn('name', $schoolNames->all()));
+        }
+
+        return $query->get()
+            ->pluck('name')
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+    }
+
+    private function teacherFilterSchools(string $role, ?string $selectedSchool = null, ?string $filterSchool = null): Collection
+    {
+        return $this->studentListSchoolScope($role, $selectedSchool, $filterSchool);
+    }
+
+    private function studentListSchoolScope(string $role, ?string $selectedSchool = null, ?string $filterSchool = null): Collection
+    {
+        if (filled($selectedSchool)) {
+            return collect([$this->schoolLabel($selectedSchool)]);
+        }
+
+        if (filled($filterSchool)) {
+            return collect([$this->schoolLabel($filterSchool)]);
+        }
+
+        if (in_array($role, ['principal', 'admin'], true)) {
+            return $this->principalAssignedSchools();
+        }
+
+        return collect();
+    }
+
+    private function teachersForSchools(Collection $schoolNames): Collection
+    {
+        $query = AssessmentStaff::teacher()->where('status', 'active')->with('schools')->orderBy('name');
+
+        if ($schoolNames->isNotEmpty()) {
+            $query->whereHas('schools', fn ($q) => $q->whereIn('name', $schoolNames->all()));
+        }
+
+        return $query->get()
+            ->unique('id')
+            ->values();
+    }
+
     private function studentsForRoleQuery(string $role)
     {
         $query = AssessmentStudent::query();
 
-        if ($role === 'principal') {
+        if (in_array($role, ['principal', 'admin'], true)) {
             return $this->applySchoolCollectionScope($query, $this->principalAssignedSchools());
         }
 
@@ -700,7 +798,7 @@ class AssessmentController extends Controller
             return $fromUser;
         }
 
-        $fromStaff = $this->assignedSchoolsFromAssessmentStaff(['principal', 'operator']);
+        $fromStaff = $this->assignedSchoolsFromAssessmentStaff(['admin', 'operator']);
         if ($fromStaff->isNotEmpty()) {
             return $fromStaff;
         }
@@ -776,7 +874,7 @@ class AssessmentController extends Controller
     private function currentUserEmail(): ?string
     {
         $user = $this->currentUser();
-        return $user?->email ?: request('email') ?: request('teacher_email') ?: request('principal_email');
+        return $user?->email ?: request('email') ?: request('teacher_email') ?: request('admin_email') ?: request('operator_email') ?: request('principal_email');
     }
 
     private function teacherAssignedSchool(): string
@@ -952,7 +1050,7 @@ class AssessmentController extends Controller
 
     private function schoolNameFromKey(string $schoolKey, string $role = 'super-admin'): ?string
     {
-        $schools = $role === 'principal'
+        $schools = in_array($role, ['principal', 'admin'], true)
             ? $this->principalAssignedSchools()
             : AssessmentSchool::orderBy('name')->pluck('name');
 
@@ -974,6 +1072,10 @@ class AssessmentController extends Controller
                     'name' => $schoolName,
                     'key' => $this->schoolKey($schoolName),
                     'student_count' => $students->count(),
+                    'teacher_count' => AssessmentStaff::teacher()
+                        ->whereHas('schools', fn ($q) => $q->where('name', $schoolName))
+                        ->distinct('assessment_staff.id')
+                        ->count('assessment_staff.id'),
                     'class_count' => AssessmentClass::query()
                         ->whereHas('school', fn ($q) => $q->where('name', $schoolName))
                         ->count() ?: $students->pluck('class_name')->filter()->unique()->count(),

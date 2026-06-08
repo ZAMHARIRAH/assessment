@@ -8,29 +8,31 @@
         <p class="header-copy"> </p>
     </div>
     <div class="header-actions">
-        <a class="btn ghost" href="{{ str_starts_with($baseRoute, 'principal.') ? route('principal.assessment.dashboard') : (str_starts_with($baseRoute, 'admin.') ? route('admin.assessment.dashboard') : route('system-admin.assessment.dashboard')) }}">Back Dashboard</a>
+        <a class="btn back-dashboard-btn" href="{{ str_starts_with($baseRoute, 'principal.') ? route('principal.assessment.dashboard') : (str_starts_with($baseRoute, 'admin.') ? route('admin.assessment.dashboard') : route('system-admin.assessment.dashboard')) }}">Back Dashboard</a>
     </div>
 </section>
 @include('assessment.management._nav')
 
+@if($showPrincipalColumn)
 <section class="stats-grid management-stats">
-    <div class="stat-card"><span>Total Schools</span><strong>{{ $schools->count() }}</strong></div>
-    <div class="stat-card"><span>Principal / Operator</span><strong>{{ $principals->count() }}</strong></div>
+    <div class="stat-card"><span>Total Playschools</span><strong>{{ $schools->count() }}</strong></div>
+    <div class="stat-card"><span>Admin / Operator</span><strong>{{ $adminOperators->count() }}</strong></div>
     <div class="stat-card"><span>Teachers</span><strong>{{ $teachers->count() }}</strong></div>
     <div class="stat-card"><span>Classes</span><strong>{{ $classes->count() }}</strong></div>
 </section>
+@endif
 
 <section class="panel">
     <div class="panel-header"><div><h2> </h2><p></p></div></div>
     <div class="table-wrap">
         <table class="dashboard-table compact-table merged-overview-table">
-            <thead><tr><th>School</th>@if($showPrincipalColumn)<th>Principal / Operator Assigned</th>@endif<th>Assigned Teacher</th><th>Class</th><th>Total Student</th></tr></thead>
+            <thead><tr><th>Playschool</th>@if($showPrincipalColumn)<th>Admin / Operator Assigned</th>@endif<th>Assigned Teacher</th><th>Class</th><th>Total Student</th></tr></thead>
             <tbody>
                 @forelse($schools as $school)
                     @php
                         $rows = collect();
-                        $principalNames = $school->staff
-                            ->whereIn('role', ['principal', 'operator'])
+                        $adminOperatorNames = $school->staff
+                            ->whereIn('role', ['admin', 'operator'])
                             ->sortBy('name')
                             ->map(fn ($principal) => $principal->name.' ('.str_replace('_', ' ', ucfirst($principal->role)).')')
                             ->values();
@@ -54,8 +56,8 @@
                                 <td rowspan="{{ $rows->count() }}"><strong>{{ $school->name }}</strong><span class="muted block">{{ $school->address ?: '-' }}</span></td>
                                 @if($showPrincipalColumn)
                                     <td rowspan="{{ $rows->count() }}">
-                                        @forelse($principalNames as $principalName)
-                                            <span class="block">{{ $principalName }}</span>
+                                        @forelse($adminOperatorNames as $adminOperatorName)
+                                            <span class="block">{{ $adminOperatorName }}</span>
                                         @empty
                                             <span class="muted">-</span>
                                         @endforelse
@@ -68,7 +70,7 @@
                         </tr>
                     @endforeach
                 @empty
-                    <tr><td colspan="{{ $showPrincipalColumn ? 5 : 4 }}" class="empty-state">No school data yet.</td></tr>
+                    <tr><td colspan="{{ $showPrincipalColumn ? 5 : 4 }}" class="empty-state">No playschool data yet.</td></tr>
                 @endforelse
             </tbody>
         </table>
