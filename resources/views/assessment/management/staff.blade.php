@@ -40,7 +40,7 @@
     <div class="alert error">{{ $errors->first() }}</div>
 <?php endif; ?>
 
-<?php if (str_starts_with($baseRoute, 'system-admin.') && $isTeacherSection): ?>
+<?php if (str_starts_with($baseRoute, 'system-admin.')): ?>
 <section class="panel">
     <div class="panel-header"><div><h2>Bulk Import {{ $entityLabel }}</h2></div></div>
     <form method="POST" action="{{ $isTeacherSection ? route($baseRoute.'.teachers.import') : route($baseRoute.'.admin-operators.import') }}" enctype="multipart/form-data" class="management-form import-form">
