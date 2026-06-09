@@ -4,7 +4,7 @@
     <a class="btn ghost" href="{{ route($baseRoute.'.overview') }}">Overview</a>
     @if ($isSystemAdminManagement)
         <a class="btn ghost" href="{{ route($baseRoute.'.schools') }}">List of Playschool</a>
-        <a class="btn ghost" href="{{ route($baseRoute.'.principal-operators.index') }}">Admin / Operator</a>
+        <a class="btn ghost" href="{{ route($baseRoute.'.principal-operators.index') }}">Super Admin</a>
     @endif
-    <a class="btn ghost" href="{{ route($baseRoute.'.teachers.index') }}">Teacher</a>
+    <a class="btn ghost" href="{{ route($baseRoute.'.teachers.index') }}">Admin</a>
 </div>

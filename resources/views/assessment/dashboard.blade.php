@@ -3,7 +3,7 @@
 @section('content')
     @php
         $role = $role ?? 'teacher';
-        $roleLabel = $roleLabel ?? 'Teacher';
+        $roleLabel = $roleLabel ?? 'Admin';
         $isSuperAdmin = $isSuperAdmin ?? false;
         $isPrincipal = $isPrincipal ?? false;
         $isAdmin = $isAdmin ?? false;
@@ -23,9 +23,9 @@
 
         $pageTitle = match (true) {
             $isSuperAdmin && $selectedSchool => $selectedSchool.' Student List',
-            $isSuperAdmin => 'System Admin Playschool Student List',
+            $isSuperAdmin => 'Master Admin Playschool Student List',
             $isPrincipal && $selectedSchool => $selectedSchool.' Student List',
-            $isPrincipal => 'Admin / Operator Student Assessment List',
+            $isPrincipal => 'Super Admin Student Assessment List',
             default => 'Student Assessment Dashboard',
         };
 
@@ -128,9 +128,9 @@
 
             @if (! $isTeacher)
                 <label class="teacher-filter-field">
-                    <span>Teacher</span>
+                    <span>Admin</span>
                     <select name="teacher_id">
-                        <option value="">All teachers</option>
+                        <option value="">All admins</option>
                         @foreach ($availableTeachers as $teacher)
                             <option value="{{ $teacher->id }}" @selected(($filters['teacher_id'] ?? '') === (string) $teacher->id)>
                                 {{ $teacher->name }}

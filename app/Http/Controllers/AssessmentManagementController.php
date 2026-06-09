@@ -20,8 +20,8 @@ class AssessmentManagementController extends Controller
                 'staff' => fn ($q) => $q->with(['classes.school', 'classes.students'])->orderBy('name'),
                 'classes' => fn ($q) => $q->with(['teachers', 'students'])->withCount('students')->orderBy('name'),
             ]),
-            'adminOperators' => AssessmentStaff::adminOperator()->with('schools')->orderBy('name')->get(),
-            'teachers' => AssessmentStaff::teacher()->with(['schools', 'classes.school'])->orderBy('name')->get(),
+            'adminOperators' => AssessmentStaff::superAdmin()->with('schools')->orderBy('name')->get(),
+            'teachers' => AssessmentStaff::assessmentAdmin()->with(['schools', 'classes.school'])->orderBy('name')->get(),
             'classes' => AssessmentClass::with(['school', 'teachers'])->withCount('students')->orderBy('name')->get(),
             'roleLabel' => $this->roleLabel(),
             'baseRoute' => $this->baseRoute(),
@@ -104,10 +104,9 @@ class AssessmentManagementController extends Controller
     {
         abort_unless($this->isSystemAdminManagement(), 403);
 
-        return $this->csvTemplate('admin_operator_import_template.csv', [
+        return $this->csvTemplate('super_admin_import_template.csv', [
             ['name', 'email', 'phone', 'role', 'assigned playschool'],
-            ['Admin Contoh', 'admin.contoh@example.com', '0111111111', 'admin', 'Playschool Taman Contoh'],
-            ['Operator Contoh', 'operator.contoh@example.com', '0112222222', 'operator', 'Playschool Taman Contoh'],
+            ['Super Admin Contoh', 'superadmin.contoh@example.com', '0111111111', 'super_admin', 'Playschool Taman Contoh'],
         ]);
     }
 
@@ -115,9 +114,9 @@ class AssessmentManagementController extends Controller
     {
         abort_unless($this->isSystemAdminManagement(), 403);
 
-        return $this->csvTemplate('teacher_import_template.csv', [
-            ['name', 'email', 'phone', 'assigned playschool'],
-            ['Teacher Contoh', 'teacher.contoh@example.com', '0113333333', 'Playschool Taman Contoh'],
+        return $this->csvTemplate('admin_import_template.csv', [
+            ['name', 'email', 'phone', 'assigned playschool', 'assigned class'],
+            ['Admin Contoh', 'admin.contoh@example.com', '0113333333', 'Playschool Taman Contoh', 'Class 2 Year Old; Class 3 Year Old'],
         ]);
     }
 
@@ -159,32 +158,32 @@ class AssessmentManagementController extends Controller
     {
         abort_unless($this->isSystemAdminManagement(), 403);
 
-        return $this->importStaffCsv($request, ['admin', 'operator'], 'Admin / Operator Import Result');
+        return $this->importStaffCsv($request, ['super_admin'], 'Super Admin Import Result');
     }
 
     public function importTeachers(Request $request): RedirectResponse
     {
         abort_unless($this->isSystemAdminManagement(), 403);
 
-        return $this->importStaffCsv($request, ['teacher'], 'Teacher Import Result');
+        return $this->importStaffCsv($request, ['admin'], 'Admin Import Result');
     }
 
     public function principalOperators(): View
     {
         abort_unless($this->isSystemAdminManagement(), 403);
 
-        return $this->staffIndex(['admin', 'operator'], 'Admin / Operator List');
+        return $this->staffIndex(['super_admin'], 'Super Admin List');
     }
 
     public function teachers(): View
     {
-        return $this->staffIndex(['teacher'], 'Teacher List');
+        return $this->staffIndex(['admin'], 'Admin List');
     }
 
     private function staffIndex(array $roles, string $heading): View
     {
         $adminOperatorMode = ! $this->isSystemAdminManagement();
-        $teacherSection = $roles === ['teacher'];
+        $teacherSection = $roles === ['admin'];
         $schools = $adminOperatorMode ? $this->principalSchools() : AssessmentSchool::orderBy('name')->get();
         $this->ensurePresetClassesForSchools($schools);
         $schoolIds = $schools->pluck('id');
@@ -198,7 +197,7 @@ class AssessmentManagementController extends Controller
                 ->get(),
             'staff' => new AssessmentStaff(['role' => $roles[0], 'status' => 'active']),
             'mode' => 'create',
-            'roles' => $adminOperatorMode ? ['teacher'] : $roles,
+            'roles' => $adminOperatorMode ? ['admin'] : $roles,
             'schools' => $schools,
             'classes' => AssessmentClass::with('school')
                 ->withCount('students')
@@ -224,30 +223,30 @@ class AssessmentManagementController extends Controller
         $staff = AssessmentStaff::create($staffData);
         $this->syncStaffRelations($staff, $validated);
 
-        return back()->with('success', ($staff->role === 'teacher' ? 'Teacher saved.' : 'Admin / Operator saved.').' Credential saved in staff table.');
+        return back()->with('success', ($staff->role === 'admin' ? 'Admin saved.' : 'Super Admin saved.').' Credential saved in staff table.');
     }
 
     public function editStaff(AssessmentStaff $staff): View
     {
-        $section = $staff->role === 'teacher' ? 'teachers' : 'principal-operators';
+        $section = $staff->role === 'admin' ? 'teachers' : 'principal-operators';
         $adminOperatorMode = ! $this->isSystemAdminManagement();
         $schools = $adminOperatorMode ? $this->principalSchools() : AssessmentSchool::orderBy('name')->get();
         $this->ensurePresetClassesForSchools($schools);
         $schoolIds = $schools->pluck('id');
 
         abort_if($adminOperatorMode && ! $staff->schools()->whereIn('assessment_schools.id', $schoolIds)->exists(), 403);
-        abort_if($adminOperatorMode && $staff->role !== 'teacher', 403);
+        abort_if($adminOperatorMode && $staff->role !== 'admin', 403);
 
         return view('assessment.management.staff', [
-            'heading' => $staff->role === 'teacher' ? 'Teacher List' : 'Admin / Operator List',
-            'staffList' => AssessmentStaff::whereIn('role', $staff->role === 'teacher' ? ['teacher'] : ['admin', 'operator'])
+            'heading' => $staff->role === 'admin' ? 'Admin List' : 'Super Admin List',
+            'staffList' => AssessmentStaff::whereIn('role', $staff->role === 'admin' ? ['admin'] : ['super_admin'])
                 ->with(['schools', 'classes.school', 'classes.students'])
                 ->when($adminOperatorMode, fn ($q) => $q->whereHas('schools', fn ($s) => $s->whereIn('assessment_schools.id', $schoolIds)))
                 ->orderBy('name')
                 ->get(),
             'staff' => $staff->load(['schools', 'classes.school']),
             'mode' => 'edit',
-            'roles' => $adminOperatorMode ? ['teacher'] : ($staff->role === 'teacher' ? ['teacher'] : ['admin', 'operator']),
+            'roles' => $adminOperatorMode ? ['admin'] : ($staff->role === 'admin' ? ['admin'] : ['super_admin']),
             'schools' => $schools,
             'classes' => AssessmentClass::with('school')
                 ->withCount('students')
@@ -274,7 +273,7 @@ class AssessmentManagementController extends Controller
         $staff->update($staffData);
         $this->syncStaffRelations($staff, $validated);
 
-        return redirect()->route($this->baseRoute().'.'.$this->staffSection($staff).'.index')->with('success', ($staff->role === 'teacher' ? 'Teacher updated.' : 'Admin / Operator updated.').' Credential saved in staff table.');
+        return redirect()->route($this->baseRoute().'.'.$this->staffSection($staff).'.index')->with('success', ($staff->role === 'admin' ? 'Admin updated.' : 'Super Admin updated.').' Credential saved in staff table.');
     }
 
     public function destroyStaff(AssessmentStaff $staff): RedirectResponse
@@ -286,7 +285,7 @@ class AssessmentManagementController extends Controller
 
     public function classes(): View
     {
-        abort(403, 'Class creation is preset. Use Teacher list to assign classes.');
+        abort(403, 'Class creation is preset. Use Admin list to assign classes.');
 
         $schools = $this->principalSchools();
         $schoolIds = $schools->pluck('id');
@@ -304,7 +303,7 @@ class AssessmentManagementController extends Controller
 
     public function storeClass(Request $request): RedirectResponse
     {
-        abort(403, 'Class creation is preset. Use Teacher list to assign classes.');
+        abort(403, 'Class creation is preset. Use Admin list to assign classes.');
         $allowed = $this->principalSchools()->pluck('id')->all();
 
         $validated = $request->validate([
@@ -317,12 +316,12 @@ class AssessmentManagementController extends Controller
 
         AssessmentClass::create($validated);
 
-        return back()->with('success', 'Class saved. Now assign the class from Teacher list.');
+        return back()->with('success', 'Class saved. Now assign the class from Admin list.');
     }
 
     public function editClass(AssessmentClass $classItem): View
     {
-        abort(403, 'Class creation is preset. Use Teacher list to assign classes.');
+        abort(403, 'Class creation is preset. Use Admin list to assign classes.');
 
         $schools = $this->principalSchools();
         $schoolIds = $schools->pluck('id');
@@ -341,7 +340,7 @@ class AssessmentManagementController extends Controller
 
     public function updateClass(Request $request, AssessmentClass $classItem): RedirectResponse
     {
-        abort(403, 'Class creation is preset. Use Teacher list to assign classes.');
+        abort(403, 'Class creation is preset. Use Admin list to assign classes.');
         $allowed = $this->principalSchools()->pluck('id')->all();
 
         $validated = $request->validate([
@@ -360,7 +359,7 @@ class AssessmentManagementController extends Controller
 
     public function destroyClass(AssessmentClass $classItem): RedirectResponse
     {
-        abort(403, 'Class creation is preset. Use Teacher list to assign classes.');
+        abort(403, 'Class creation is preset. Use Admin list to assign classes.');
         $allowed = $this->principalSchools()->pluck('id')->all();
         abort_unless(in_array((int) $classItem->assessment_school_id, $allowed, true), 403);
 
@@ -371,9 +370,9 @@ class AssessmentManagementController extends Controller
     private function staffRules(Request $request, ?AssessmentStaff $staff = null): array
     {
         $adminOperatorMode = ! $this->isSystemAdminManagement();
-        $allowedRoles = $adminOperatorMode ? ['teacher'] : ['admin', 'operator', 'teacher'];
+        $allowedRoles = $adminOperatorMode ? ['admin'] : ['super_admin', 'admin'];
         $role = (string) $request->input('role');
-        $isTeacher = $role === 'teacher';
+        $isTeacher = $role === 'admin';
 
         $classRules = $isTeacher ? ['nullable', 'array'] : ['prohibited'];
 
@@ -408,8 +407,8 @@ class AssessmentManagementController extends Controller
 
     private function importStaffCsv(Request $request, array $allowedRoles, string $title): RedirectResponse
     {
-        $requiredHeaders = in_array('teacher', $allowedRoles, true)
-            ? ['name', 'email', 'phone', 'assigned playschool']
+        $requiredHeaders = in_array('admin', $allowedRoles, true) && count($allowedRoles) === 1
+            ? ['name', 'email', 'phone', 'assigned playschool', 'assigned class']
             : ['name', 'email', 'phone', 'role', 'assigned playschool'];
 
         $rows = $this->csvRows($request, $requiredHeaders);
@@ -420,10 +419,11 @@ class AssessmentManagementController extends Controller
             $name = trim((string) ($row['name'] ?? ''));
             $email = strtolower(trim((string) ($row['email'] ?? '')));
             $phone = trim((string) ($row['phone'] ?? ''));
-            $role = in_array('teacher', $allowedRoles, true) && count($allowedRoles) === 1
-                ? 'teacher'
+            $role = in_array('admin', $allowedRoles, true) && count($allowedRoles) === 1
+                ? 'admin'
                 : strtolower(trim((string) ($row['role'] ?? '')));
             $playschoolInput = trim((string) ($row['assigned playschool'] ?? ''));
+            $classInput = trim((string) ($row['assigned class'] ?? ''));
 
             if ($name === '' || $email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $summary['failed']++;
@@ -462,10 +462,14 @@ class AssessmentManagementController extends Controller
                 $staff->save();
                 $staff->schools()->sync($schoolIds->all());
 
-                if ($role === 'teacher') {
-                    // Bulk imported teachers are attached to playschool only.
-                    // Admin / Operator will assign the class later from the Teacher screen.
-                    $staff->classes()->sync([]);
+                if ($role === 'admin') {
+                    $classNames = $this->matchClassNames($classInput);
+                    $classIds = AssessmentClass::whereIn('assessment_school_id', $schoolIds->all())
+                        ->whereIn('name', $classNames->all())
+                        ->pluck('id')
+                        ->map(fn ($id) => (int) $id)
+                        ->values();
+                    $staff->classes()->sync($classIds->all());
                 } else {
                     $staff->classes()->sync([]);
                 }
@@ -478,6 +482,23 @@ class AssessmentManagementController extends Controller
         }
 
         return back()->with('success', 'Bulk import completed.')->with('importSummary', $summary);
+    }
+
+
+    private function matchClassNames(string $input)
+    {
+        $parts = collect(preg_split('/[;|,]+/', $input) ?: [])
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($parts->isEmpty()) {
+            return collect();
+        }
+
+        $allowed = AssessmentSchool::presetClassNames();
+        return $parts->filter(fn ($name) => $allowed->contains($name))->values();
     }
 
     private function csvRows(Request $request, array $requiredHeaders): array
@@ -596,7 +617,7 @@ class AssessmentManagementController extends Controller
             ->intersect($allowedSchoolIds)
             ->values();
 
-        if ($staff->role !== 'teacher') {
+        if ($staff->role !== 'admin') {
             $staff->schools()->sync($schoolIds->all());
             $staff->classes()->sync([]);
             return;
@@ -629,7 +650,7 @@ class AssessmentManagementController extends Controller
     {
         $email = $this->currentEmail();
         if ($email) {
-            $staff = AssessmentStaff::where('email', $email)->adminOperator()->with('schools')->first();
+            $staff = AssessmentStaff::where('email', $email)->superAdmin()->with('schools')->first();
             if ($staff && $staff->schools->isNotEmpty()) {
                 return $staff->schools->sortBy('name')->values();
             }
@@ -675,7 +696,7 @@ class AssessmentManagementController extends Controller
 
     private function roleLabel(): string
     {
-        return $this->isSystemAdminManagement() ? 'System Admin' : 'Admin / Operator';
+        return $this->isSystemAdminManagement() ? 'Master Admin' : 'Super Admin';
     }
 
     private function ensurePresetClassesForSchools($schools): void
@@ -689,6 +710,6 @@ class AssessmentManagementController extends Controller
 
     private function staffSection(AssessmentStaff $staff): string
     {
-        return $staff->role === 'teacher' ? 'teachers' : 'principal-operators';
+        return $staff->role === 'admin' ? 'teachers' : 'principal-operators';
     }
 }

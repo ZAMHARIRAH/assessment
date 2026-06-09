@@ -3,7 +3,7 @@
 @section('content')
     @php
         $role = $role ?? 'system-admin';
-        $roleLabel = $roleLabel ?? 'System Admin';
+        $roleLabel = $roleLabel ?? 'Master Admin';
         $heading = $heading ?? 'Playschool Assessment Overview';
         $copy = $copy ?? 'Click a playschool card to view students and edit scores.';
         $showAllStudentsCard = false;
@@ -67,7 +67,7 @@
                 <h2>{{ $school['name'] }}</h2>
                 <div class="school-card-metrics">
                     <div>
-                        <span>Total Teachers</span>
+                        <span>Total Admins</span>
                         <strong>{{ $school['teacher_count'] }}</strong>
                     </div>
                     <div>

@@ -16,8 +16,8 @@
 @if($showPrincipalColumn)
 <section class="stats-grid management-stats">
     <div class="stat-card"><span>Total Playschools</span><strong>{{ $schools->count() }}</strong></div>
-    <div class="stat-card"><span>Admin / Operator</span><strong>{{ $adminOperators->count() }}</strong></div>
-    <div class="stat-card"><span>Teachers</span><strong>{{ $teachers->count() }}</strong></div>
+    <div class="stat-card"><span>Super Admin</span><strong>{{ $adminOperators->count() }}</strong></div>
+    <div class="stat-card"><span>Admins</span><strong>{{ $teachers->count() }}</strong></div>
     <div class="stat-card"><span>Classes</span><strong>{{ $classes->count() }}</strong></div>
 </section>
 @endif
@@ -26,17 +26,17 @@
     <div class="panel-header"><div><h2> </h2><p></p></div></div>
     <div class="table-wrap">
         <table class="dashboard-table compact-table merged-overview-table">
-            <thead><tr><th>Playschool</th>@if($showPrincipalColumn)<th>Admin / Operator Assigned</th>@endif<th>Assigned Teacher</th><th>Class</th><th>Total Student</th></tr></thead>
+            <thead><tr><th>Playschool</th>@if($showPrincipalColumn)<th>Super Admin Assigned</th>@endif<th>Assigned Admin</th><th>Class</th><th>Total Student</th></tr></thead>
             <tbody>
                 @forelse($schools as $school)
                     @php
                         $rows = collect();
                         $adminOperatorNames = $school->staff
-                            ->whereIn('role', ['admin', 'operator'])
+                            ->whereIn('role', ['super_admin', 'operator', 'principal'])
                             ->sortBy('name')
                             ->map(fn ($principal) => $principal->name.' ('.str_replace('_', ' ', ucfirst($principal->role)).')')
                             ->values();
-                        foreach ($school->staff->where('role', 'teacher')->sortBy('name') as $teacher) {
+                        foreach ($school->staff->whereIn('role', ['admin', 'teacher'])->sortBy('name') as $teacher) {
                             $teacherClasses = $teacher->classes->where('assessment_school_id', $school->id)->values();
                             if ($teacherClasses->isEmpty()) {
                                 $rows->push(['teacher' => $teacher->name, 'class' => '-', 'students' => 0]);

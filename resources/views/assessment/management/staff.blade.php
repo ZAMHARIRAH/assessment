@@ -6,7 +6,7 @@
     $selectedClassNames = old('class_names', $staff->classes ? $staff->classes->pluck('name')->unique()->values()->all() : []);
     $isTeacherSection = $section === 'teachers';
     $showClassAssignment = $isTeacherSection;
-    $entityLabel = $isTeacherSection ? 'Teacher' : 'Admin / Operator';
+    $entityLabel = $isTeacherSection ? 'Admin' : 'Super Admin';
 @endphp
 <section class="page-header">
     <div>
@@ -40,7 +40,7 @@
     <div class="alert error">{{ $errors->first() }}</div>
 <?php endif; ?>
 
-<?php if (str_starts_with($baseRoute, 'system-admin.')): ?>
+<?php if (str_starts_with($baseRoute, 'system-admin.') && $isTeacherSection): ?>
 <section class="panel">
     <div class="panel-header"><div><h2>Bulk Import {{ $entityLabel }}</h2></div></div>
     <form method="POST" action="{{ $isTeacherSection ? route($baseRoute.'.teachers.import') : route($baseRoute.'.admin-operators.import') }}" enctype="multipart/form-data" class="management-form import-form">
@@ -79,7 +79,7 @@
             <label><span>Role</span>
                 <select name="role" required>
                     <?php foreach ($roles as $role): ?>
-                        <option value="{{ $role }}" <?php if (old('role', $staff->role) === $role): ?>selected<?php endif; ?>>{{ ucwords(str_replace('_', ' / ', $role)) }}</option>
+                        <option value="{{ $role }}" <?php if (old('role', $staff->role) === $role): ?>selected<?php endif; ?>>{{ $role === 'super_admin' ? 'Super Admin' : ($role === 'admin' ? 'Admin' : ucwords(str_replace('_', ' ', $role))) }}</option>
                     <?php endforeach; ?>
                 </select>
             </label>
@@ -163,7 +163,7 @@
                         <tr>
                             <td><strong>{{ $item->name }}</strong><span class="muted block">{{ $item->phone ?: '-' }}</span></td>
                             <td>{{ $item->email }}</td>
-                            <td>{{ ucwords(str_replace('_', ' / ', $item->role)) }}</td>
+                            <td>{{ $item->role === 'super_admin' ? 'Super Admin' : ($item->role === 'admin' ? 'Admin' : ucwords(str_replace('_', ' ', $item->role))) }}</td>
                             <td>
                                 <?php if ($isTeacherSection): ?>
                                     <div class="stacked-lines">

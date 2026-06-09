@@ -7,12 +7,13 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('assessment.dashboard'));
 
-Route::get('/super-admin', fn () => redirect()->route('system-admin.assessment.dashboard'));
+Route::get('/master-admin', fn () => redirect()->route('system-admin.assessment.dashboard'));
+Route::get('/super-admin', fn () => redirect()->route('admin.assessment.dashboard'));
 Route::get('/system-admin', fn () => redirect()->route('system-admin.assessment.dashboard'));
-Route::get('/admin', fn () => redirect()->route('admin.assessment.dashboard'));
+Route::get('/admin', fn () => redirect()->route('assessment.dashboard'));
 Route::get('/principal', fn () => redirect()->route('admin.assessment.dashboard'));
 Route::get('/admin-operator', fn () => redirect()->route('admin.assessment.dashboard'));
-Route::get('/teacher', fn () => redirect()->route('assessment.dashboard'));
+Route::get('/teacher', fn () => redirect()->route('assessment.dashboard')); // legacy admin entry route
 
 Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'dashboard'])->name('dashboard');
@@ -107,7 +108,7 @@ Route::prefix('admin/assessment')->name('admin.assessment.')->group(function () 
     });
 });
 
-// Backward-compatible route names for older links. Display label is now System Admin.
+// Backward-compatible route names for older links. Display label is now Master Admin.
 Route::prefix('super-admin/assessment')->name('super-admin.assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'systemAdminDashboard'])->name('dashboard');
     Route::get('/playschool/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school');

@@ -7,7 +7,7 @@
         $isSuperAdmin = $isSuperAdmin ?? false;
         $isPrincipal = $isPrincipal ?? false;
         $isTeacher = $isTeacher ?? !($isSuperAdmin || $isPrincipal);
-        $roleLabel = $roleLabel ?? ($isSuperAdmin ? 'System Admin' : ($isPrincipal ? 'Admin / Operator' : 'Teacher'));
+        $roleLabel = $roleLabel ?? ($isSuperAdmin ? 'Master Admin' : ($isPrincipal ? 'Super Admin' : 'Admin'));
         $canEditScores = $canEditScores ?? $isTeacher;
         $teacherClass = $teacherClass ?? null;
         $teacherSchool = $teacherSchool ?? null;
@@ -416,10 +416,10 @@
                 ] as $commentBlock)
                     @php $semData = $semesters->get($commentBlock['sem']); @endphp
                     <div class="report-note-block" data-comment-sem="{{ $commentBlock['sem'] }}">
-                        <h3>Teacher's Comment</h3>
+                        <h3>Admin's Comment</h3>
                         <label class="comment-row">
                             <span>{{ $commentBlock['label'] }}:</span>
-                            <textarea rows="2" class="remark-field" data-teacher-comment="{{ $commentBlock['sem'] }}" data-report-comment="teacher_comment_{{ $commentBlock['sem'] }}" placeholder="Teacher's comment" @readonly(! $canEditScores)>{{ $semData?->teacher_comment }}</textarea>
+                            <textarea rows="2" class="remark-field" data-teacher-comment="{{ $commentBlock['sem'] }}" data-report-comment="teacher_comment_{{ $commentBlock['sem'] }}" placeholder="Admin's comment" @readonly(! $canEditScores)>{{ $semData?->teacher_comment }}</textarea>
                             <div class="print-only remark-print-value" data-print-comment="teacher_comment_{{ $commentBlock['sem'] }}">{{ $semData?->teacher_comment }}</div>
                         </label>
 

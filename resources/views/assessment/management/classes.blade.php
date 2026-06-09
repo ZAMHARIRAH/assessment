@@ -38,7 +38,7 @@
     <div class="panel-header"><div><h2>Class List</h2><p> </p></div></div>
     <div class="table-wrap">
         <table class="dashboard-table compact-table">
-            <thead><tr><th>Playschool</th><th>Class</th><th>Description</th><th>Assigned Teacher</th><th>Total Student</th><th>Action</th></tr></thead>
+            <thead><tr><th>Playschool</th><th>Class</th><th>Description</th><th>Assigned Admin</th><th>Total Student</th><th>Action</th></tr></thead>
             <tbody>
                 @forelse($classes as $item)
                     <tr>

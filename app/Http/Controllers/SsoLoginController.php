@@ -78,9 +78,9 @@ class SsoLoginController extends Controller
     private function redirectByRole(?string $role)
     {
         return match ($role) {
-            'superadmin', 'system_admin' => redirect()->route('system-admin.assessment.dashboard'),
-            'admin', 'operator', 'principal' => redirect()->route('admin.assessment.dashboard'),
-            'teacher' => redirect()->route('assessment.dashboard'),
+            'master_admin', 'superadmin', 'system_admin' => redirect()->route('system-admin.assessment.dashboard'),
+            'super_admin', 'operator', 'principal' => redirect()->route('admin.assessment.dashboard'),
+            'admin', 'teacher' => redirect()->route('assessment.dashboard'),
             default => redirect()->route('login')->with('error', 'User not found'),
         };
     }

@@ -28,9 +28,9 @@ class CheckAssessmentRole
     private function dashboardForRole(?string $role): string
     {
         return match ($role) {
-            'superadmin', 'system_admin' => route('system-admin.assessment.dashboard'),
-            'admin', 'operator', 'principal' => route('admin.assessment.dashboard'),
-            'teacher' => route('assessment.dashboard'),
+            'master_admin', 'superadmin', 'system_admin' => route('system-admin.assessment.dashboard'),
+            'super_admin', 'operator', 'principal' => route('admin.assessment.dashboard'),
+            'admin', 'teacher' => route('assessment.dashboard'),
             default => route('login'),
         };
     }

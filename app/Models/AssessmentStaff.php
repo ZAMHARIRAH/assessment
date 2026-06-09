@@ -25,11 +25,21 @@ class AssessmentStaff extends Model
 
     public function scopeAdminOperator($query)
     {
-        return $query->whereIn('role', ['admin', 'operator']);
+        return $query->whereIn('role', ['super_admin', 'operator', 'principal']);
+    }
+
+    public function scopeSuperAdmin($query)
+    {
+        return $query->whereIn('role', ['super_admin', 'operator', 'principal']);
     }
 
     public function scopeTeacher($query)
     {
-        return $query->where('role', 'teacher');
+        return $query->whereIn('role', ['admin', 'teacher']);
+    }
+
+    public function scopeAssessmentAdmin($query)
+    {
+        return $query->whereIn('role', ['admin', 'teacher']);
     }
 }

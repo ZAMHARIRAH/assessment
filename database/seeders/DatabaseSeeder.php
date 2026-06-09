@@ -46,13 +46,13 @@ class DatabaseSeeder extends Seeder
         foreach ($this->csvRows(database_path('seeders/imports/assessment_principal_operators.csv')) as $row) {
             $email = trim($row['email'] ?? '');
             $name = trim($row['name'] ?? '');
-            $role = trim($row['role'] ?? 'admin');
+            $role = trim($row['role'] ?? 'super_admin');
 
-            if ($role === 'principal') {
-                $role = 'admin';
+            if (in_array($role, ['admin', 'operator', 'principal'], true)) {
+                $role = 'super_admin';
             }
 
-            if ($email === '' || $name === '' || ! in_array($role, ['admin', 'operator'], true)) {
+            if ($email === '' || $name === '' || ! in_array($role, ['super_admin'], true)) {
                 continue;
             }
 
@@ -84,7 +84,7 @@ class DatabaseSeeder extends Seeder
                 ['email' => $email],
                 [
                     'name' => $name,
-                    'role' => 'teacher',
+                    'role' => 'admin',
                     'phone' => trim($row['phone'] ?? '') ?: null,
                     'status' => trim($row['status'] ?? 'active') ?: 'active',
                 ]
