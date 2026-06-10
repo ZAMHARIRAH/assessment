@@ -201,6 +201,7 @@ class AssessmentManagementController extends Controller
             'schools' => $schools,
             'classes' => AssessmentClass::with('school')
                 ->withCount('students')
+                ->whereIn('name', AssessmentSchool::presetClassNames())
                 ->whereIn('assessment_school_id', $schoolIds)
                 ->orderBy('assessment_school_id')
                 ->orderBy('name')
@@ -250,6 +251,7 @@ class AssessmentManagementController extends Controller
             'schools' => $schools,
             'classes' => AssessmentClass::with('school')
                 ->withCount('students')
+                ->whereIn('name', AssessmentSchool::presetClassNames())
                 ->whereIn('assessment_school_id', $schoolIds)
                 ->orderBy('name')
                 ->get(),
@@ -497,8 +499,11 @@ class AssessmentManagementController extends Controller
             return collect();
         }
 
-        $allowed = AssessmentSchool::presetClassNames();
-        return $parts->filter(fn ($name) => $allowed->contains($name))->values();
+        return $parts
+            ->map(fn ($name) => AssessmentSchool::normalizePresetClassName($name))
+            ->filter()
+            ->unique()
+            ->values();
     }
 
     private function csvRows(Request $request, array $requiredHeaders): array

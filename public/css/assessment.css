@@ -3034,3 +3034,29 @@ select[multiple] option { padding: 7px 8px; border-radius: 8px; }
     font-size: 12px;
     font-weight: 800;
 }
+
+/* Student bulk import - Admin standalone dashboard only */
+.bulk-import-panel {
+    display: none;
+}
+.bulk-import-panel.is-open {
+    display: block;
+}
+.bulk-import-panel input[type="file"] {
+    min-height: 46px;
+    padding: 10px 12px;
+}
+
+
+.btn.bulk-import-toggle {
+    background: #ede4ff;
+    color: #5b21b6;
+    border: 1px solid #ddd0ff;
+    box-shadow: 0 10px 22px rgba(109, 40, 217, .14);
+}
+
+.btn.bulk-import-toggle:hover {
+    background: #e4d7ff;
+    color: #4c1d95;
+    transform: translateY(-1px);
+}

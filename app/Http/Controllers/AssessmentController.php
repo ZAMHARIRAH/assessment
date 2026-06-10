@@ -277,6 +277,102 @@ class AssessmentController extends Controller
         return redirect()->route('assessment.edit', $student);
     }
 
+    public function downloadStudentImportTemplate()
+    {
+        $this->ensureCurrentRoleCanImportStudents();
+
+        $csv = "student name,class\nAli Bin Ahmad,PG1\nSiti Aminah,PG2\n";
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename=student_import_template.csv',
+        ]);
+    }
+
+    public function importStudents(Request $request): RedirectResponse
+    {
+        $this->ensureCurrentRoleCanImportStudents();
+
+        $validated = $request->validate([
+            'school_name' => ['nullable', 'string', 'max:255'],
+            'student_file' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+        ]);
+
+        $assignedSchools = $this->teacherAssignedSchools();
+        $targetSchoolName = trim((string) ($validated['school_name'] ?? ''));
+
+        if ($assignedSchools->count() === 1) {
+            $targetSchoolName = $assignedSchools->first();
+        }
+
+        if ($targetSchoolName === '' || ! $assignedSchools->contains($targetSchoolName)) {
+            return back()->with('studentImportSummary', [
+                'success' => 0,
+                'failed' => 1,
+                'errors' => ['Choose one assigned playschool before importing students.'],
+            ]);
+        }
+
+        $targetSchool = AssessmentSchool::where('name', $targetSchoolName)->first();
+        if (! $targetSchool) {
+            return back()->with('studentImportSummary', [
+                'success' => 0,
+                'failed' => 1,
+                'errors' => ['Assigned playschool was not found in master data.'],
+            ]);
+        }
+
+        $rows = $this->studentImportCsvRows($request);
+        $assignedClassModels = $this->teacherAssignedClassModels()
+            ->filter(fn (AssessmentClass $class) => (int) $class->assessment_school_id === (int) $targetSchool->id)
+            ->values();
+
+        $summary = ['success' => 0, 'failed' => 0, 'errors' => []];
+
+        foreach ($rows as $index => $row) {
+            $line = $index + 2;
+            $studentName = trim((string) ($row['student name'] ?? ''));
+            $className = trim((string) ($row['class'] ?? ''));
+
+            if ($studentName === '' || $className === '') {
+                $summary['failed']++;
+                $summary['errors'][] = "Line {$line}: student name and class are required.";
+                continue;
+            }
+
+            $normalizedClassName = AssessmentSchool::normalizePresetClassName($className);
+
+            if (! $normalizedClassName) {
+                $summary['failed']++;
+                $summary['errors'][] = "Line {$line}: class '{$className}' must be PG1 or PG2.";
+                continue;
+            }
+
+            $class = $assignedClassModels->first(fn (AssessmentClass $class) => strcasecmp($class->name, $normalizedClassName) === 0);
+
+            if (! $class) {
+                $summary['failed']++;
+                $summary['errors'][] = "Line {$line}: class '{$normalizedClassName}' is not assigned to this admin for {$targetSchoolName}.";
+                continue;
+            }
+
+            $student = AssessmentStudent::create([
+                'teacher_id' => $this->teacherOwnerId(),
+                'assessment_school_id' => $targetSchool->id,
+                'assessment_class_id' => $class->id,
+                'student_name' => $studentName,
+                'location' => $targetSchool->name,
+                'class_name' => $class->name,
+                'date_create_student' => now()->toDateString(),
+            ]);
+
+            $this->ensureStudentSemesters($student);
+            $summary['success']++;
+        }
+
+        return back()->with('studentImportSummary', $summary);
+    }
+
     public function edit(AssessmentStudent $student): View
     {
         $this->ensureRoleCanAccessStudent($student);
@@ -456,6 +552,52 @@ class AssessmentController extends Controller
         }
 
         return response()->json(['message' => 'Report fields saved.']);
+    }
+
+    private function ensureCurrentRoleCanImportStudents(): void
+    {
+        abort_if($this->currentRole() !== 'teacher', 403, 'Only Admin role can bulk import students.');
+    }
+
+    private function studentImportCsvRows(Request $request): array
+    {
+        $file = $request->file('student_file');
+        $handle = fopen($file->getRealPath(), 'r');
+
+        if ($handle === false) {
+            abort(422, 'Unable to read uploaded CSV file.');
+        }
+
+        $header = fgetcsv($handle);
+        if (! $header) {
+            fclose($handle);
+            abort(422, 'CSV file is empty.');
+        }
+
+        $header = collect($header)
+            ->map(fn ($value) => strtolower(trim((string) $value)))
+            ->values();
+
+        $requiredHeaders = collect(['student name', 'class']);
+        $missingHeaders = $requiredHeaders->diff($header);
+
+        if ($missingHeaders->isNotEmpty()) {
+            fclose($handle);
+            abort(422, 'CSV header must be exactly: student name, class.');
+        }
+
+        $rows = [];
+        while (($data = fgetcsv($handle)) !== false) {
+            if (collect($data)->every(fn ($value) => trim((string) $value) === '')) {
+                continue;
+            }
+
+            $rows[] = $header->combine(array_slice(array_pad($data, $header->count(), null), 0, $header->count()))->all();
+        }
+
+        fclose($handle);
+
+        return $rows;
     }
 
     private function studentValidationRules(): array
@@ -658,6 +800,7 @@ class AssessmentController extends Controller
         $schoolNames = $this->studentListSchoolScope($role, $selectedSchool, $filterSchool);
 
         $query = AssessmentClass::with('school')
+            ->whereIn('name', AssessmentSchool::presetClassNames())
             ->whereHas('teachers', fn ($q) => $q->whereIn('role', ['admin', 'teacher'])->where('status', 'active'))
             ->orderBy('name');
 
@@ -897,7 +1040,11 @@ class AssessmentController extends Controller
         ]);
 
         if ($fromUser->isNotEmpty()) {
-            return $fromUser;
+            return $fromUser
+                ->map(fn ($name) => AssessmentSchool::normalizePresetClassName($name) ?: $name)
+                ->filter()
+                ->unique()
+                ->values();
         }
 
         $email = $this->currentUserEmail();
@@ -905,7 +1052,11 @@ class AssessmentController extends Controller
             try {
                 $staff = AssessmentStaff::where('email', $email)->whereIn('role', ['admin', 'teacher'])->with('classes')->first();
                 if ($staff) {
-                    return $staff->classes->pluck('name')->filter()->unique()->values();
+                    return $staff->classes->pluck('name')
+                        ->map(fn ($name) => AssessmentSchool::normalizePresetClassName($name))
+                        ->filter()
+                        ->unique()
+                        ->values();
                 }
             } catch (\Throwable $e) {
             }
@@ -914,7 +1065,7 @@ class AssessmentController extends Controller
         $fromEnv = $this->valuesFromCsv((string) env('ASSESSMENT_DUMMY_TEACHER_CLASSES', ''));
 
         return $fromEnv->isNotEmpty()
-            ? $fromEnv
+            ? $fromEnv->map(fn ($name) => AssessmentSchool::normalizePresetClassName($name) ?: $name)->filter()->unique()->values()
             : collect([self::DUMMY_TEACHER_CLASS]);
     }
 
@@ -1077,6 +1228,7 @@ class AssessmentController extends Controller
                         ->distinct('assessment_staff.id')
                         ->count('assessment_staff.id'),
                     'class_count' => AssessmentClass::query()
+                        ->whereIn('name', AssessmentSchool::presetClassNames())
                         ->whereHas('school', fn ($q) => $q->where('name', $schoolName))
                         ->count() ?: $students->pluck('class_name')->filter()->unique()->count(),
                     'latest_update' => optional($students->max('updated_at'))->format('d M Y'),
@@ -1097,6 +1249,7 @@ class AssessmentController extends Controller
         $schoolNames = $this->teacherAssignedSchools();
 
         return AssessmentClass::with('school')
+            ->whereIn('name', AssessmentSchool::presetClassNames())
             ->whereIn('name', $classNames->all())
             ->whereHas('school', fn ($q) => $q->whereIn('name', $schoolNames->all()))
             ->orderBy('name')

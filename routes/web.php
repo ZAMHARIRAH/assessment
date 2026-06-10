@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\AssessmentManagementController;
-use App\Http\Controllers\SsoLoginController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('assessment.dashboard'));
@@ -19,6 +18,8 @@ Route::prefix('teacher/assessment')->name('assessment.')->group(function () {
     Route::get('/', [AssessmentController::class, 'dashboard'])->name('dashboard');
     Route::get('/create', [AssessmentController::class, 'create'])->name('create');
     Route::post('/store', [AssessmentController::class, 'store'])->name('store');
+    Route::get('/students/import-template', [AssessmentController::class, 'downloadStudentImportTemplate'])->name('students.import-template');
+    Route::post('/students/import', [AssessmentController::class, 'importStudents'])->name('students.import');
     Route::get('/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
     Route::put('/{student}', [AssessmentController::class, 'updateStudent'])->name('update-student');
     Route::post('/{student}/semester', [AssessmentController::class, 'saveSemester'])->name('save-semester');
@@ -115,7 +116,3 @@ Route::prefix('super-admin/assessment')->name('super-admin.assessment.')->group(
     Route::get('/school/{schoolKey}', [AssessmentController::class, 'systemAdminSchool'])->name('school.legacy');
     Route::get('/student/{student}/edit', [AssessmentController::class, 'edit'])->name('edit');
 });
-
-Route::get('/login', [SsoLoginController::class, 'login'])->name('login');
-Route::post('/login', [SsoLoginController::class, 'loginSubmit'])->name('login.submit');
-Route::get('/sso-login', [SsoLoginController::class, 'loginFromSystem1'])->name('sso.login');

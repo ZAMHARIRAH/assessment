@@ -48,9 +48,72 @@
 
             @if ($canCreateStudent)
                 <a class="btn primary" href="{{ route('assessment.create') }}">+ Add Student</a>
+                <button class="btn bulk-import-toggle" type="button" onclick="document.getElementById('studentBulkImportPanel').classList.toggle('is-open')">Bulk Import Student</button>
             @endif
         </div>
     </section>
+
+    @if ($canCreateStudent)
+        @if(session('success'))
+            <div class="alert success">{{ session('success') }}</div>
+        @endif
+
+        @if(session('studentImportSummary'))
+            @php $summary = session('studentImportSummary'); @endphp
+            <div class="alert {{ ($summary['failed'] ?? 0) > 0 ? 'error' : 'success' }} import-result">
+                <strong>Student import completed.</strong>
+                Success: {{ $summary['success'] ?? 0 }} | Failed: {{ $summary['failed'] ?? 0 }}
+                @if(!empty($summary['errors']))
+                    <ul>
+                        @foreach($summary['errors'] as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        @endif
+
+        <section class="panel bulk-import-panel" id="studentBulkImportPanel">
+            <div class="panel-header">
+                <div>
+                    <h2>Bulk Import Student</h2>
+                    <p></p>
+                </div>
+                <a class="btn small ghost" href="{{ route('assessment.students.import-template') }}">Download Template</a>
+            </div>
+
+            <form method="POST" action="{{ route('assessment.students.import') }}" enctype="multipart/form-data" class="dashboard-filter-form">
+                @csrf
+
+                @if ($teacherAssignedSchools->count() > 1)
+                    <label>
+                        <span>Assigned Playschool</span>
+                        <select name="school_name" required>
+                            <option value="">Select assigned playschool</option>
+                            @foreach ($teacherAssignedSchools as $schoolName)
+                                <option value="{{ $schoolName }}" @selected(($filters['location'] ?? '') === $schoolName)>{{ $schoolName }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @else
+                    <label>
+                        <span>Assigned Playschool</span>
+                        <input type="text" value="{{ $teacherAssignedSchools->first() ?: '-' }}" readonly>
+                        <input type="hidden" name="school_name" value="{{ $teacherAssignedSchools->first() }}">
+                    </label>
+                @endif
+
+                <label>
+                    <span>CSV File</span>
+                    <input type="file" name="student_file" accept=".csv,text/csv" required>
+                </label>
+
+                <div class="filter-actions">
+                    <button type="submit" class="btn primary">Import Student</button>
+                </div>
+            </form>
+        </section>
+    @endif
 
     
     <section class="panel dashboard-filter-panel">
